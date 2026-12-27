@@ -25,5 +25,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MusicFlip"
-include(":common")
-include(":auditory")
+include(":app")

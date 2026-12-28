@@ -2,10 +2,14 @@ package com.lollipop.auditory.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -79,41 +83,21 @@ val AppTypography = androidx.compose.material3.Typography(
     )
 )
 
+val LocalTrackTheme = staticCompositionLocalOf<ColorScheme> {
+    MonetColor.createNeutralTheme(false)
+}
+
 @Composable
 fun MediaFlowTheme(
     content: @Composable () -> Unit
 ) {
-    val rawScheme by UIStateRepository.playingTheme.collectAsState()
-
-    // 给核心颜色增加动画平滑效果
-    val animatedPrimary by animateColorAsState(rawScheme.primary, tween(800))
-    val animatedOnPrimary by animateColorAsState(rawScheme.onPrimary, tween(800))
-    val animatedSurface by animateColorAsState(rawScheme.surface, tween(800))
-    val animatedOnSurface by animateColorAsState(rawScheme.onSurface, tween(800))
-
-    val animatedColorScheme = rawScheme.copy(
-        primary = animatedPrimary,
-        onPrimary = animatedOnPrimary,
-        secondary = animatedPrimary,
-        onSecondary = animatedOnPrimary,
-        tertiary = animatedSurface,
-        onTertiary = animatedOnSurface,
-        background = animatedSurface,
-        onBackground = animatedOnSurface,
-        surface = animatedSurface,
-        onSurface = animatedOnSurface,
-        surfaceVariant = animatedSurface,
-        onSurfaceVariant = animatedOnSurface,
-        surfaceContainer = animatedSurface,
-        surfaceContainerHigh = animatedSurface,
-        surfaceContainerHighest = animatedSurface,
-        surfaceContainerLow = animatedSurface,
-        surfaceContainerLowest = animatedSurface,
-    )
-
+    val colorScheme by UIStateRepository.playingTheme.collectAsState()
     MaterialTheme(
-        colorScheme = animatedColorScheme,
+        colorScheme = colorScheme,
         content = content,
         typography = AppTypography,
     )
 }
+
+
+

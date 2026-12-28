@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +54,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -80,8 +80,11 @@ import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.player.state.PlayerController
 import com.lollipop.auditory.player.state.PlayerState
 import com.lollipop.auditory.state.UIStateRepository
+import com.lollipop.auditory.ui.LocalTrackTheme
 import com.lollipop.auditory.ui.NotoVariableFontFamily
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -98,19 +101,28 @@ fun PlayerSheet(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
+    val queueFlow = remember(controller) { controller.state.map { it.queue }.distinctUntilChanged() }
+    val queue by queueFlow.collectAsStateWithLifecycle(initialValue = controller.state.value.queue)
+    val currentIndexFlow = remember(controller) { controller.state.map { it.currentIndex }.distinctUntilChanged() }
+    val currentIndex by currentIndexFlow.collectAsStateWithLifecycle(initialValue = controller.state.value.currentIndex)
+    val isPlayingFlow = remember(controller) { controller.state.map { it.isPlaying }.distinctUntilChanged() }
+    val isPlaying by isPlayingFlow.collectAsStateWithLifecycle(initialValue = controller.state.value.isPlaying)
+    val playModeFlow = remember(controller) { controller.state.map { it.playMode }.distinctUntilChanged() }
+    val playMode by playModeFlow.collectAsStateWithLifecycle(initialValue = controller.state.value.playMode)
+    val colorHashFlow = remember(controller) { controller.state.map { it.currentTrack?.colorHash }.distinctUntilChanged() }
+    val currentColorHash by colorHashFlow.collectAsStateWithLifecycle(initialValue = controller.state.value.currentTrack?.colorHash)
     val isDark by UIStateRepository.isDarkMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var maskEnabled by remember { mutableStateOf(CoverMaskPrefs.isMaskEnabled(context)) }
-    val maskKinds = remember(playerState.queue.id, playerState.queue.tracks.size, maskEnabled) {
+    val maskKinds = remember(queue.id, queue.tracks.size, maskEnabled) {
         queueMaskKinds(
-            count = playerState.queue.tracks.size,
+            count = queue.tracks.size,
             maskEnabled = maskEnabled,
-            seed = playerState.queue.id.hashCode(),
+            seed = queue.id.hashCode(),
         )
     }
-    LaunchedEffect(playerState.currentTrack?.colorHash) {
-        playerState.currentTrack?.let { UIStateRepository.onTrackColorChanged(it.colorHash) }
+    LaunchedEffect(currentColorHash) {
+        currentColorHash?.let { UIStateRepository.onTrackColorChanged(it) }
     }
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
@@ -169,7 +181,9 @@ fun PlayerSheet(
 
         MiniPlayerBar(
             height = miniBarHeight,
-            state = playerState,
+            queue = queue,
+            currentIndex = currentIndex,
+            isPlaying = isPlaying,
             controller = controller,
             navigationBottom = navigationBottom,
             startInset = safeStart,
@@ -182,7 +196,9 @@ fun PlayerSheet(
 
         QueuePanel(
             height = queueHeight,
-            state = playerState,
+            queue = queue,
+            currentIndex = currentIndex,
+            playMode = playMode,
             controller = controller,
             sheetState = sheetState,
             scope = scope,
@@ -198,7 +214,9 @@ fun PlayerSheet(
         FullPlayerPage(
             height = screenHeight,
             width = screenWidth,
-            state = playerState,
+            queue = queue,
+            currentIndex = currentIndex,
+            isPlaying = isPlaying,
             controller = controller,
             maskKinds = maskKinds,
             isDark = isDark,
@@ -218,57 +236,69 @@ fun PlayerSheet(
 
 @Composable
 private fun SyncedTrackPager(
-    state: PlayerState,
+    queue: PlayQueue,
+    currentIndex: Int,
     controller: PlayerController,
     modifier: Modifier = Modifier,
-    pageContent: @Composable (Track) -> Unit,
+    beyondViewportPageCount: Int = 0,
+    pageContent: @Composable (Track, Int) -> Unit,
 ) {
-    val pagerState = rememberPagerState(pageCount = { state.queue.tracks.size.coerceAtLeast(1) })
-    val targetIndex = state.currentIndex.coerceIn(0, state.queue.tracks.lastIndex.coerceAtLeast(0))
+    val pagerState = rememberPagerState(pageCount = { queue.tracks.size.coerceAtLeast(1) })
+    val targetIndex = currentIndex.coerceIn(0, queue.tracks.lastIndex.coerceAtLeast(0))
     var expectedTarget by remember { mutableStateOf<Int?>(null) }
-    var lastSettledPage by remember { mutableIntStateOf(pagerState.settledPage) }
 
     // 播放服务索引变化时，把 Pager 动画到目标页（记录目标页，避免被误判为用户翻页）
-    LaunchedEffect(targetIndex, state.queue.id, state.queue.tracks.size) {
-        if (state.queue.tracks.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(targetIndex, queue.id, queue.tracks.size) {
+        if (queue.tracks.isEmpty()) return@LaunchedEffect
         if (pagerState.currentPage != targetIndex && !pagerState.isScrollInProgress) {
             expectedTarget = targetIndex
             pagerState.animateScrollToPage(targetIndex)
         }
     }
 
-    // 只有用户主动滑动到新页时才向服务发送切歌命令
-    LaunchedEffect(pagerState.settledPage) {
-        val settled = pagerState.settledPage
-        if (settled == lastSettledPage) return@LaunchedEffect
-        lastSettledPage = settled
-        val expected = expectedTarget
-        if (expected != null) {
-            if (settled == expected) {
-                expectedTarget = null
+    // 等整个滚动/惯性动画结束（isScrollInProgress=false）后再通知切歌，避免在动画帧中触发播放器加载与重组
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling ->
+                if (!scrolling) {
+                    val expected = expectedTarget
+                    if (expected != null) {
+                        expectedTarget = null
+                        return@collect
+                    }
+                    val settled = pagerState.settledPage
+                    if (queue.tracks.isNotEmpty() && settled != currentIndex) {
+                        controller.send(PlayerCommand.PlayIndex(settled))
+                    }
+                }
             }
-            return@LaunchedEffect
-        }
-        if (state.queue.tracks.isNotEmpty() && settled != state.currentIndex) {
-            controller.send(PlayerCommand.PlayIndex(settled))
-        }
     }
 
-    HorizontalPager(state = pagerState, modifier = modifier) { page ->
-        state.queue.tracks.getOrNull(page)?.let { pageContent(it) }
+    HorizontalPager(
+        state = pagerState,
+        modifier = modifier,
+        beyondViewportPageCount = beyondViewportPageCount,
+    ) { page ->
+        queue.tracks.getOrNull(page)?.let { track ->
+            pageContent(track, page)
+        }
     }
 }
 
 @Composable
 private fun MiniPlayerBar(
     height: Dp,
-    state: PlayerState,
+    queue: PlayQueue,
+    currentIndex: Int,
+    isPlaying: Boolean,
     controller: PlayerController,
     navigationBottom: Dp,
     startInset: Dp,
     endInset: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val trackTheme = LocalTrackTheme.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -285,7 +315,7 @@ private fun MiniPlayerBar(
                 .padding(bottom = navigationBottom),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (state.queue.tracks.isEmpty()) {
+            if (queue.tracks.isEmpty()) {
                 Text(
                     text = "选择曲目开始播放",
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -294,14 +324,15 @@ private fun MiniPlayerBar(
                     fontFamily = NotoVariableFontFamily,
                     fontWeight = FontWeight.Medium,
                     fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = trackTheme.onPrimary,
                 )
             } else {
                 SyncedTrackPager(
-                    state = state,
+                    queue = queue,
+                    currentIndex = currentIndex,
                     controller = controller,
                     modifier = Modifier.fillMaxSize(),
-                ) { track ->
+                ) { track, _ ->
                     Text(
                         text = track.displayName,
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -310,13 +341,13 @@ private fun MiniPlayerBar(
                         fontFamily = NotoVariableFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = trackTheme.onPrimary,
                     )
                 }
             }
         }
         MiniPlayButton(
-            isPlaying = state.isPlaying,
+            isPlaying = isPlaying,
             onClick = { controller.send(PlayerCommand.TogglePlay) },
             bottomInset = navigationBottom,
             modifier = Modifier.fillMaxHeight(),
@@ -326,13 +357,8 @@ private fun MiniPlayerBar(
 
 @Composable
 private fun playButtonBackground(): androidx.compose.ui.graphics.Color {
-    val scheme = MaterialTheme.colorScheme
-    val isDark = scheme.background.luminance() < 0.5f
-    return if (isDark) {
-        androidx.compose.ui.graphics.lerp(scheme.background, scheme.onBackground, 0.72f)
-    } else {
-        scheme.onBackground
-    }
+    // 直接使用文字色作为按钮底色，保证干净通透（深色模式下不再混出灰暗色）
+    return MaterialTheme.colorScheme.onSurface
 }
 
 @Composable
@@ -343,7 +369,7 @@ private fun MiniPlayButton(
     modifier: Modifier = Modifier,
 ) {
     val iconColor = MaterialTheme.colorScheme.primary
-    val bgColor = playButtonBackground()
+    val bgColor = MaterialTheme.colorScheme.onPrimary
     Box(
         modifier = modifier
             .width(68.dp)
@@ -400,7 +426,9 @@ private fun MiniPlayButton(
 private fun FullPlayerPage(
     height: Dp,
     width: Dp,
-    state: PlayerState,
+    queue: PlayQueue,
+    currentIndex: Int,
+    isPlaying: Boolean,
     controller: PlayerController,
     maskKinds: List<CoverMaskKind>,
     isDark: Boolean,
@@ -414,22 +442,22 @@ private fun FullPlayerPage(
             .shadow(elevation = 4.dp, shape = RectangleShape, clip = false)
             .background(MaterialTheme.colorScheme.background),
     ) {
-        if (state.queue.tracks.isEmpty()) {
+        if (queue.tracks.isEmpty()) {
             FullPlayerEmptyHint()
         } else {
             SyncedTrackPager(
-                state = state,
+                queue = queue,
+                currentIndex = currentIndex,
                 controller = controller,
                 modifier = Modifier.fillMaxSize(),
-            ) { track ->
-                val page = state.queue.tracks.indexOfFirst { it.id == track.id }
+                beyondViewportPageCount = 1,
+            ) { track, page ->
                 val kind = maskKinds.getOrNull(page) ?: CoverMaskKind.NONE
                 MagazineSongPage(
                     track = track,
-                    pageIndex = page.coerceAtLeast(0),
-                    totalCount = state.queue.tracks.size,
+                    pageIndex = page,
+                    totalCount = queue.tracks.size,
                     maskKind = kind,
-                    state = state,
                     controller = controller,
                     isDark = isDark,
                     onCycleMask = onCycleMask,
@@ -442,7 +470,7 @@ private fun FullPlayerPage(
         val safeBottom = safeInsets.calculateBottomPadding()
         val safeEnd = safeInsets.calculateEndPadding(LocalLayoutDirection.current)
         PlayPauseButton(
-            isPlaying = state.isPlaying,
+            isPlaying = isPlaying,
             onClick = { controller.send(PlayerCommand.TogglePlay) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -473,7 +501,9 @@ private fun FullPlayerEmptyHint() {
 @Composable
 private fun QueuePanel(
     height: Dp,
-    state: PlayerState,
+    queue: PlayQueue,
+    currentIndex: Int,
+    playMode: PlayMode,
     controller: PlayerController,
     sheetState: AnchoredDraggableState<PlayerSheetAnchor>,
     scope: CoroutineScope,
@@ -500,7 +530,7 @@ private fun QueuePanel(
         ),
     ) {
         item {
-            val modeLabel = when (state.playMode) {
+            val modeLabel = when (playMode) {
                 PlayMode.SEQUENTIAL -> "顺序"
                 PlayMode.SHUFFLE -> "随机"
                 PlayMode.REPEAT_ONE -> "单曲循环"
@@ -508,7 +538,7 @@ private fun QueuePanel(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "播放队列 · ${state.queue.title}",
+                    text = "播放队列 · ${queue.title}",
                     fontFamily = NotoVariableFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
@@ -523,7 +553,7 @@ private fun QueuePanel(
                         .clip(CircleShape)
                         .clickable {
                             val modes = PlayMode.entries
-                            val next = modes[(modes.indexOf(state.playMode) + 1) % modes.size]
+                            val next = modes[(modes.indexOf(playMode) + 1) % modes.size]
                             controller.send(PlayerCommand.SetPlayMode(next))
                         }
                         .padding(8.dp),
@@ -531,10 +561,10 @@ private fun QueuePanel(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
-        itemsIndexed(state.queue.tracks, key = { _, track -> track.id }) { index, track ->
+        itemsIndexed(queue.tracks, key = { _, track -> track.id }) { index, track ->
             TrackRow(
                 track = track,
-                isCurrent = index == state.currentIndex,
+                isCurrent = index == currentIndex,
                 onClick = { controller.send(PlayerCommand.PlayIndex(index)) },
             )
         }

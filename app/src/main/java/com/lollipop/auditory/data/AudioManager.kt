@@ -127,11 +127,11 @@ object AudioManager {
         }
 
         fun getTitle(): String {
-            return getString(titleCol, "")
+            return getString(titleCol, "").cleanUnknown()
         }
 
         fun getArtist(): String {
-            return getString(artistCol, "")
+            return getString(artistCol, "").cleanUnknown()
         }
 
         fun getArtistId(): Long {
@@ -139,7 +139,7 @@ object AudioManager {
         }
 
         fun getAlbum(): String {
-            return getString(albumCol, "")
+            return getString(albumCol, "").cleanUnknown()
         }
 
         fun getAlbumArtist(): String {
@@ -201,6 +201,8 @@ object AudioManager {
         fun getMimeType(): String {
             return getString(mimeTypeCol, "")
         }
+
+        private fun String.cleanUnknown(): String = if (this == MediaStore.UNKNOWN_STRING) "" else this
 
         private fun getString(index: Int, def: String): String {
             if (index < 0) {

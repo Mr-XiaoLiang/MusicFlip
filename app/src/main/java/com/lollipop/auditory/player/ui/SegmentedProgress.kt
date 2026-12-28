@@ -22,14 +22,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.player.state.PlayerController
-import com.lollipop.auditory.player.state.PlayerState
 import kotlin.math.roundToInt
 
 private const val SEGMENT_COUNT = 48
 
 @Composable
 fun SegmentedProgress(
-    state: PlayerState,
+    positionMs: Long,
+    durationMs: Long,
     controller: PlayerController,
     modifier: Modifier = Modifier,
 ) {
@@ -40,25 +40,27 @@ fun SegmentedProgress(
     val activeHeightPx = with(density) { 4.dp.toPx() }
     val inactiveHeightPx = with(density) { 2.dp.toPx() }
     var dragFraction by remember { mutableFloatStateOf(-1f) }
-    val fraction = if (dragFraction >= 0f) dragFraction else state.progress
+    val fraction = if (dragFraction >= 0f) dragFraction else {
+        if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    }
 
     fun seekAt(x: Float, width: Float) {
-        if (width <= 0f || state.durationMs <= 0L) return
+        if (width <= 0f || durationMs <= 0L) return
         val target = (x / width).coerceIn(0f, 1f)
         dragFraction = target
-        controller.send(PlayerCommand.Seek((target * state.durationMs).toLong()))
+        controller.send(PlayerCommand.Seek((target * durationMs).toLong()))
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(32.dp)
-            .pointerInput(state.durationMs) {
+            .pointerInput(durationMs) {
                 detectTapGestures { offset ->
                     seekAt(offset.x, size.width.toFloat())
                 }
             }
-            .pointerInput(state.durationMs) {
+            .pointerInput(durationMs) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset -> seekAt(offset.x, size.width.toFloat()) },
                     onHorizontalDrag = { change, _ ->

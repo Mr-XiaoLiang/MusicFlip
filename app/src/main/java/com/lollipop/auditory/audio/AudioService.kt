@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.HandlerThread
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.MediaItem
@@ -50,6 +51,7 @@ class AudioService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mediaSession: MediaSession? = null
     private var player: ExoPlayer? = null
+    private var playbackThread: HandlerThread? = null
 
     private var queueMeta = PlayQueue("local/all", "Local")
     private var originalItems: List<MediaItem> = emptyList()
@@ -102,7 +104,11 @@ class AudioService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     private fun createPlayer() {
-        val exoPlayer = ExoPlayer.Builder(this).build()
+        val thread = HandlerThread("MusicFlipPlayback").apply { start() }
+        playbackThread = thread
+        val exoPlayer = ExoPlayer.Builder(this)
+            .setPlaybackLooper(thread.looper)
+            .build()
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
@@ -421,6 +427,8 @@ class AudioService : MediaSessionService() {
         }
         mediaSession = null
         player = null
+        playbackThread?.quitSafely()
+        playbackThread = null
         PlayerStateRepository.onCatalogUpdated = null
         serviceScope.cancel()
         super.onDestroy()

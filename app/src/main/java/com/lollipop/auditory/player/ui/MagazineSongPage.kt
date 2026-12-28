@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,14 +42,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,14 +79,14 @@ fun MagazineSongPage(
     pageIndex: Int,
     totalCount: Int,
     maskKind: CoverMaskKind,
-    state: PlayerState,
     controller: PlayerController,
     isDark: Boolean,
     onCycleMask: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val bitmap by CoverRepository.cover(context, track).collectAsStateWithLifecycle(initialValue = null)
+    val coverFlow = remember(track.id, track.artworkKey) { CoverRepository.cover(context, track) }
+    val bitmap by coverFlow.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(bitmap, track.id) {
         val current = bitmap
         if (PlayerStateRepository.state.value.currentTrack?.id != track.id) return@LaunchedEffect
@@ -161,6 +166,7 @@ fun MagazineSongPage(
                 modifier = Modifier
                     .width(size)
                     .aspectRatio(1f)
+                    .graphicsLayer { }
                     .clip(maskKind.toShape())
                     .background(onColor.copy(alpha = 0.10f))
                     .clickable(onClick = onCycleMask),
@@ -185,12 +191,13 @@ fun MagazineSongPage(
 
         @Composable
         fun ProgressRow() {
+            val playerState by controller.state.collectAsStateWithLifecycle()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = formatTrackTime(state.positionMs),
+                    text = formatTrackTime(playerState.positionMs),
                     fontSize = 12.sp,
                     fontFamily = NotoVariableFontFamily,
                     fontWeight = FontWeight.Medium,
@@ -198,13 +205,14 @@ fun MagazineSongPage(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 SegmentedProgress(
-                    state = state,
+                    positionMs = playerState.positionMs,
+                    durationMs = playerState.durationMs,
                     controller = controller,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = formatTrackTime(state.durationMs),
+                    text = formatTrackTime(playerState.durationMs),
                     fontSize = 12.sp,
                     fontFamily = NotoVariableFontFamily,
                     fontWeight = FontWeight.Medium,
@@ -240,19 +248,13 @@ fun MagazineSongPage(
                             availableHeight = maxHeight * 0.86f,
                             maxSp = 120f,
                         )
-                        Text(
+                        TitleCanvas(
                             text = track.displayName,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .rotate(-15f),
-                            fontFamily = NotoVariableFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = fontSize.sp,
-                            lineHeight = fontSize.sp * 0.84f,
-                            letterSpacing = (-0.02).sp,
+                            fontSize = fontSize,
                             color = onColor,
-                            maxLines = 6,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            rotation = -15f,
+                            layoutWidth = maxWidth,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -262,17 +264,15 @@ fun MagazineSongPage(
                             .fillMaxHeight(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
+                        RotatedSmallText(
                             text = track.artist.ifBlank { "—" },
-                            modifier = Modifier
-                                .wrapContentWidth(unbounded = true)
-                                .rotate(-90f),
-                            fontFamily = NotoVariableFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = onColor,
-                            maxLines = 1,
-                            softWrap = false,
+                            style = TextStyle(
+                                fontFamily = NotoVariableFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = onColor,
+                            ),
+                            rotation = -90f,
                         )
                     }
                 }
@@ -290,16 +290,16 @@ fun MagazineSongPage(
                     ) {
                         CoverBox(coverWidth)
                         Spacer(modifier = Modifier.weight(1f))
-                        Text(
+                        RotatedSmallText(
                             text = track.artist.ifBlank { "—" },
-                            modifier = Modifier
-                                .rotate(-90f)
-                                .padding(bottom = 8.dp),
-                            fontFamily = NotoVariableFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = onColor,
-                            maxLines = 1,
+                            style = TextStyle(
+                                fontFamily = NotoVariableFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = onColor,
+                            ),
+                            rotation = -90f,
+                            modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
                 }
@@ -318,19 +318,13 @@ fun MagazineSongPage(
                         availableHeight = maxHeight * 0.66f,
                         maxSp = if (maxWidth >= 600.dp) 160f else 120f,
                     )
-                    Text(
+                    TitleCanvas(
                         text = track.displayName,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .rotate(-15f),
-                        fontFamily = NotoVariableFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = fontSize.sp,
-                        lineHeight = fontSize.sp * 0.84f,
-                        letterSpacing = (-0.02).sp,
+                        fontSize = fontSize,
                         color = onColor,
-                        maxLines = 6,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        rotation = -15f,
+                        layoutWidth = maxWidth,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 
@@ -339,6 +333,94 @@ fun MagazineSongPage(
 
             ProgressRow()
         }
+    }
+}
+
+@Composable
+private fun TitleCanvas(
+    text: String,
+    fontSize: Float,
+    color: Color,
+    rotation: Float,
+    layoutWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val layout = remember(text, fontSize, density, layoutWidth) {
+        val widthPx = with(density) { layoutWidth.toPx() }.roundToInt().coerceAtLeast(1)
+        val key = "$text|${fontSize.toBits()}|$widthPx"
+        AutoFitSizeCache.getLayout(key) ?: measurer.measure(
+            text = text,
+            style = TextStyle(
+                fontFamily = NotoVariableFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSize.sp,
+                lineHeight = fontSize.sp * 0.84f,
+                letterSpacing = (-0.02).sp,
+            ),
+            maxLines = 6,
+            overflow = TextOverflow.Ellipsis,
+            constraints = Constraints(maxWidth = widthPx),
+        ).also { AutoFitSizeCache.putLayout(key, it) }
+    }
+    Canvas(modifier = modifier.graphicsLayer { }) {
+        val pivot = Offset(layout.size.width / 2f, size.height / 2f)
+        rotate(degrees = rotation, pivot = pivot) {
+            drawText(
+                textLayoutResult = layout,
+                color = color,
+                topLeft = Offset(0f, (size.height - layout.size.height) / 2f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RotatedSmallText(
+    text: String,
+    style: TextStyle,
+    rotation: Float,
+    modifier: Modifier = Modifier,
+    softWrap: Boolean = false,
+    maxLines: Int = 1,
+) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val layout = remember(text, style, density, softWrap, maxLines) {
+        measurer.measure(
+            text = text,
+            style = style,
+            maxLines = maxLines,
+            softWrap = softWrap,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val width = with(density) { layout.size.width.toDp() }
+    val height = with(density) { layout.size.height.toDp() }
+    Canvas(modifier = modifier.size(width, height).graphicsLayer { }) {
+        rotate(rotation, pivot = Offset(size.width / 2f, size.height / 2f)) {
+            drawText(
+                textLayoutResult = layout,
+                topLeft = Offset(
+                    (size.width - layout.size.width) / 2f,
+                    (size.height - layout.size.height) / 2f,
+                ),
+            )
+        }
+    }
+}
+
+private object AutoFitSizeCache {
+    private val cache = android.util.LruCache<String, Float>(128)
+    private val layouts = android.util.LruCache<String, androidx.compose.ui.text.TextLayoutResult>(96)
+    fun get(key: String): Float? = cache.get(key)
+    fun put(key: String, value: Float) {
+        cache.put(key, value)
+    }
+    fun getLayout(key: String): androidx.compose.ui.text.TextLayoutResult? = layouts.get(key)
+    fun putLayout(key: String, value: androidx.compose.ui.text.TextLayoutResult) {
+        layouts.put(key, value)
     }
 }
 
@@ -353,30 +435,42 @@ private fun rememberAutoFitFontSize(
     val density = LocalDensity.current
     val measurer: TextMeasurer = rememberTextMeasurer()
     return remember(text, availableWidth, availableHeight, density, maxSp, minSp) {
+        val cacheKey = "$text|${availableWidth.value}|${availableHeight.value}|${density.density}|$maxSp|$minSp"
+        AutoFitSizeCache.get(cacheKey)?.let { return@remember it }
         val widthPx = with(density) { availableWidth.toPx() }.roundToInt().coerceAtLeast(1)
         val heightPx = with(density) { availableHeight.toPx() }.roundToInt().coerceAtLeast(1)
-        var low = minSp
-        var high = maxSp
-        var best = minSp
-        repeat(14) {
-            val mid = (low + high) / 2f
+        fun fits(size: Float): Boolean {
             val layout = measurer.measure(
                 text = text,
                 style = TextStyle(
                     fontFamily = NotoVariableFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = mid.sp,
-                    lineHeight = mid.sp * 0.84f,
+                    fontSize = size.sp,
+                    lineHeight = size.sp * 0.84f,
                 ),
                 constraints = Constraints(maxWidth = widthPx),
             )
-            if (layout.size.width <= widthPx && layout.size.height <= heightPx) {
-                best = mid
-                low = mid
-            } else {
-                high = mid
+            return layout.size.width <= widthPx && layout.size.height <= heightPx
+        }
+        var best = minSp
+        if (fits(maxSp)) {
+            best = maxSp
+        } else {
+            var low = minSp
+            var high = maxSp
+            // 精度约 1sp 即可，减少 CJK 大字号重复排版次数
+            repeat(7) {
+                if (high - low < 1f) return@repeat
+                val mid = (low + high) / 2f
+                if (fits(mid)) {
+                    best = mid
+                    low = mid
+                } else {
+                    high = mid
+                }
             }
         }
+        AutoFitSizeCache.put(cacheKey, best)
         best
     }
 }

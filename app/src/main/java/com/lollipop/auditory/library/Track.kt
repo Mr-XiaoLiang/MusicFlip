@@ -1,12 +1,15 @@
 package com.lollipop.auditory.library
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 
+@Immutable
 sealed interface PlaybackDescriptor {
     data class Local(val uri: Uri) : PlaybackDescriptor
     data class Remote(val url: String) : PlaybackDescriptor
 }
 
+@Immutable
 data class Track(
     val id: String,
     val title: String,

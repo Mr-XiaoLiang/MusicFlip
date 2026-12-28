@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,7 +32,6 @@ import com.lollipop.auditory.player.state.LocalPlayerController
 import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.player.state.PlayerStateRepository
 import com.lollipop.auditory.player.ui.CoverMaskPrefs
-import com.lollipop.auditory.player.ui.CoverMaskStyle
 import com.lollipop.auditory.router.AppRoute
 import com.lollipop.auditory.state.AudioRepository
 import com.lollipop.auditory.ui.MagazineMasthead
@@ -168,6 +168,9 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
     val playerState by controller.state.collectAsStateWithLifecycle()
     val outputInfo by LocalAudioOutputMonitor.current.info.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
+    var maskEnabled by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(CoverMaskPrefs.isMaskEnabled(context))
+    }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val gutter = magazineGutter(maxWidth)
         LazyColumn(
@@ -242,10 +245,11 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                 SettingsToggle(
                     title = "无遮罩完整封面",
                     summary = "开启后播放页以完整形状展示封面，关闭则使用随机杂志遮罩",
-                    checked = CoverMaskPrefs.currentStyle(context) == CoverMaskStyle.NONE,
-                    onToggle = { enabled ->
-                        val style = if (enabled) CoverMaskStyle.NONE else CoverMaskStyle.RANDOM
-                        CoverMaskPrefs.saveStyle(context, style)
+                    checked = !maskEnabled,
+                    onToggle = { fullCover ->
+                        val next = !fullCover
+                        maskEnabled = next
+                        CoverMaskPrefs.setMaskEnabled(context, next)
                     },
                 )
             }

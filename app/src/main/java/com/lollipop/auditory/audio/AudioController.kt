@@ -130,7 +130,15 @@ class AudioControllerDelegate(
             }
 
             PlayerCommand.TogglePlay -> {
-                mc.playWhenReady = !mc.playWhenReady
+                when {
+                    mc.playbackState == Player.STATE_ENDED -> {
+                        mc.seekTo(mc.currentMediaItemIndex.coerceAtLeast(0), 0L)
+                        mc.play()
+                    }
+
+                    mc.playWhenReady -> mc.pause()
+                    else -> mc.play()
+                }
             }
 
             is PlayerCommand.Seek -> {

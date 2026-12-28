@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -105,10 +110,13 @@ fun MagazineSongPage(
     }
     val onColor = if (isDark) Color(0xFFC6C2BA) else palette.primaryColor.getOnColor()
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
     val statusTop = safeInsets.calculateTopPadding()
     val navigationBottom = safeInsets.calculateBottomPadding()
+    val safeStart = safeInsets.calculateStartPadding(layoutDirection)
+    val safeEnd = safeInsets.calculateEndPadding(layoutDirection)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(
@@ -120,19 +128,23 @@ fun MagazineSongPage(
                 ),
             )
             .padding(
-                start = 20.dp,
-                end = 20.dp,
+                start = safeStart + 20.dp,
+                end = safeEnd + 20.dp,
                 top = statusTop + 16.dp,
                 bottom = navigationBottom + 16.dp,
             ),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        val isLandscape = maxWidth > maxHeight
+        val contentHeight = maxHeight
+
+        @Composable
+        fun TopMetaRow() {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                AudioFlagBadges(track = track, modifier = Modifier.weight(1f))
+                AudioFlagBadges(track = track, color = onColor, modifier = Modifier.weight(1f))
                 Text(
                     text = "%02d/%02d".format(pageIndex + 1, totalCount.coerceAtLeast(1)),
                     fontFamily = NotoVariableFontFamily,
@@ -141,87 +153,38 @@ fun MagazineSongPage(
                     color = onColor,
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth(),
+        @Composable
+        fun CoverBox(size: Dp) {
+            Box(
+                modifier = Modifier
+                    .width(size)
+                    .aspectRatio(1f)
+                    .clip(maskKind.toShape())
+                    .background(onColor.copy(alpha = 0.10f))
+                    .clickable(onClick = onCycleMask),
             ) {
-                val coverWidth = minOf(maxWidth * 0.34f, if (maxWidth >= 600.dp) 240.dp else 180.dp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(coverWidth)
-                            .aspectRatio(1f)
-                            .clip(maskKind.toShape())
-                            .background(onColor.copy(alpha = 0.10f))
-                            .clickable(onClick = onCycleMask),
-                    ) {
-                        val cover = bitmap
-                        if (cover != null) {
-                            Image(
-                                bitmap = cover.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            CoverArtworkPlaceholder(
-                                seed = track.colorHash,
-                                color = onColor,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = track.artist.ifBlank { "—" },
-                        modifier = Modifier
-                            .rotate(-90f)
-                            .padding(bottom = 8.dp),
-                        fontFamily = NotoVariableFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                val cover = bitmap
+                if (cover != null) {
+                    Image(
+                        bitmap = cover.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    CoverArtworkPlaceholder(
+                        seed = track.colorHash,
                         color = onColor,
-                        maxLines = 1,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(bottom = 72.dp),
-            ) {
-                val fontSize = rememberAutoFitFontSize(
-                    text = track.displayName,
-                    availableWidth = maxWidth * 0.62f,
-                    availableHeight = maxHeight * 0.66f,
-                    maxSp = if (maxWidth >= 600.dp) 160f else 120f,
-                )
-                Text(
-                    text = track.displayName,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .rotate(-15f),
-                    fontFamily = NotoVariableFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = fontSize.sp,
-                    lineHeight = fontSize.sp * 0.84f,
-                    letterSpacing = (-0.02).sp,
-                    color = onColor,
-                    maxLines = 6,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+        @Composable
+        fun ProgressRow() {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -250,6 +213,131 @@ fun MagazineSongPage(
                 // 为右下角悬浮播放按钮预留空间，避免遮挡时长
                 Spacer(modifier = Modifier.width(88.dp))
             }
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopMetaRow()
+
+            if (isLandscape) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val coverSize = minOf(contentHeight * 0.58f, 200.dp)
+                    CoverBox(coverSize)
+                    Spacer(modifier = Modifier.width(24.dp))
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize(),
+                    ) {
+                        val fontSize = rememberAutoFitFontSize(
+                            text = track.displayName,
+                            availableWidth = maxWidth * 0.86f,
+                            availableHeight = maxHeight * 0.86f,
+                            maxSp = 120f,
+                        )
+                        Text(
+                            text = track.displayName,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .rotate(-15f),
+                            fontFamily = NotoVariableFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = fontSize.sp,
+                            lineHeight = fontSize.sp * 0.84f,
+                            letterSpacing = (-0.02).sp,
+                            color = onColor,
+                            maxLines = 6,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(24.dp)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = track.artist.ifBlank { "—" },
+                            modifier = Modifier
+                                .wrapContentWidth(unbounded = true)
+                                .rotate(-90f),
+                            fontFamily = NotoVariableFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = onColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                Spacer(modifier = Modifier.height(16.dp))
+
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val coverWidth = minOf(maxWidth * 0.34f, if (maxWidth >= 600.dp) 240.dp else 180.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        CoverBox(coverWidth)
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = track.artist.ifBlank { "—" },
+                            modifier = Modifier
+                                .rotate(-90f)
+                                .padding(bottom = 8.dp),
+                            fontFamily = NotoVariableFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = onColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = 72.dp),
+                ) {
+                    val fontSize = rememberAutoFitFontSize(
+                        text = track.displayName,
+                        availableWidth = maxWidth * 0.62f,
+                        availableHeight = maxHeight * 0.66f,
+                        maxSp = if (maxWidth >= 600.dp) 160f else 120f,
+                    )
+                    Text(
+                        text = track.displayName,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .rotate(-15f),
+                        fontFamily = NotoVariableFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = fontSize.sp,
+                        lineHeight = fontSize.sp * 0.84f,
+                        letterSpacing = (-0.02).sp,
+                        color = onColor,
+                        maxLines = 6,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            ProgressRow()
         }
     }
 }

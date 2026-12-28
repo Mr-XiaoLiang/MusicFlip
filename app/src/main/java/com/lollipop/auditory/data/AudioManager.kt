@@ -29,7 +29,9 @@ object AudioManager {
         TRACK(key = MediaStore.Audio.Media.TRACK),
         YEAR(key = MediaStore.Audio.Media.YEAR),
         SAMPLE_RATE(key = MediaStore.Audio.Media.SAMPLERATE),
-        BITS_PER_SAMPLE(key = MediaStore.Audio.Media.BITS_PER_SAMPLE);
+        BITS_PER_SAMPLE(key = MediaStore.Audio.Media.BITS_PER_SAMPLE),
+        BITRATE(key = "bitrate"),
+        MIME_TYPE(key = MediaStore.MediaColumns.MIME_TYPE);
 
         fun getIndex(cursor: Cursor): Int {
             return cursor.getColumnIndex(key)
@@ -86,7 +88,9 @@ object AudioManager {
                         trackNumber = audioCursor.getTrack(),
                         year = audioCursor.getYear(),
                         sampleRate = audioCursor.getSampleRate(),
-                        bitDepth = audioCursor.getBitDepth()
+                        bitDepth = audioCursor.getBitDepth(),
+                        bitrate = audioCursor.getBitrate(),
+                        mimeType = audioCursor.getMimeType()
                     )
                 )
             }
@@ -115,6 +119,8 @@ object AudioManager {
         val yearCol = AudioColumn.YEAR.getIndex(cursor)
         val sampleRateCol = AudioColumn.SAMPLE_RATE.getIndex(cursor)
         val bitDepthCol = AudioColumn.BITS_PER_SAMPLE.getIndex(cursor)
+        val bitrateCol = AudioColumn.BITRATE.getIndex(cursor)
+        val mimeTypeCol = AudioColumn.MIME_TYPE.getIndex(cursor)
 
         fun getId(): Long {
             return getLong(idCol, 0L)
@@ -186,6 +192,14 @@ object AudioManager {
 
         fun getBitDepth(): Int {
             return getInt(bitDepthCol, 0)
+        }
+
+        fun getBitrate(): Int {
+            return getInt(bitrateCol, 0)
+        }
+
+        fun getMimeType(): String {
+            return getString(mimeTypeCol, "")
         }
 
         private fun getString(index: Int, def: String): String {

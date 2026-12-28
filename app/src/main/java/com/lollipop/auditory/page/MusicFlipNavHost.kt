@@ -1,5 +1,10 @@
 package com.lollipop.auditory.page
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
@@ -13,6 +18,7 @@ import com.lollipop.auditory.page.detail.ArtistsDetail
 import com.lollipop.auditory.page.detail.SettingsDetail
 import com.lollipop.auditory.page.detail.SongsDetail
 import com.lollipop.auditory.router.AppRoute
+import com.lollipop.auditory.ui.PaperPage
 
 @Composable
 fun MusicFlipNavHost(
@@ -22,32 +28,61 @@ fun MusicFlipNavHost(
     NavHost(
         navController = navController,
         startDestination = AppRoute.HOME,
+        // 纸张从右侧滑入并压在原页之上；返回时上层纸张从右侧滑出，露出下方页面
+        enterTransition = {
+            slideInHorizontally(
+                animationSpec = tween(durationMillis = 320),
+                initialOffsetX = { fullWidth -> fullWidth },
+            )
+        },
+        exitTransition = {
+            ExitTransition.KeepUntilTransitionsFinished
+        },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = {
+            slideOutHorizontally(
+                animationSpec = tween(durationMillis = 300),
+                targetOffsetX = { fullWidth -> fullWidth },
+            )
+        },
     ) {
         composable(AppRoute.HOME) {
-            HomePage(innerPadding = innerPadding, navController = navController)
+            PaperPage(liftOnEnter = false) {
+                HomePage(innerPadding = innerPadding, navController = navController)
+            }
         }
         composable(AppRoute.SONGS) {
-            SongsDetail(innerPadding = innerPadding, navController = navController)
+            PaperPage {
+                SongsDetail(innerPadding = innerPadding, navController = navController)
+            }
         }
         composable(
             route = AppRoute.ALBUM,
             arguments = listOf(navArgument(AppRoute.ARG_ALBUM_ID) { type = NavType.LongType }),
         ) { backStackEntry ->
             val albumId = backStackEntry.arguments?.getLong(AppRoute.ARG_ALBUM_ID) ?: 0L
-            AlbumDetail(innerPadding = innerPadding, navController = navController, albumId = albumId)
+            PaperPage {
+                AlbumDetail(innerPadding = innerPadding, navController = navController, albumId = albumId)
+            }
         }
         composable(
             route = AppRoute.ARTIST,
             arguments = listOf(navArgument(AppRoute.ARG_ARTIST_ID) { type = NavType.LongType }),
         ) { backStackEntry ->
             val artistId = backStackEntry.arguments?.getLong(AppRoute.ARG_ARTIST_ID) ?: 0L
-            ArtistsDetail(innerPadding = innerPadding, navController = navController, artistId = artistId)
+            PaperPage {
+                ArtistsDetail(innerPadding = innerPadding, navController = navController, artistId = artistId)
+            }
         }
         composable(AppRoute.SETTINGS) {
-            SettingsDetail(innerPadding = innerPadding, navController = navController)
+            PaperPage {
+                SettingsDetail(innerPadding = innerPadding, navController = navController)
+            }
         }
         composable(AppRoute.ABOUT) {
-            AboutDetail(innerPadding = innerPadding, navController = navController)
+            PaperPage {
+                AboutDetail(innerPadding = innerPadding, navController = navController)
+            }
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.lollipop.auditory.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -28,9 +30,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
@@ -85,15 +90,9 @@ fun MagazineMasthead(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
-                Text(
-                    text = "‹ 返回",
-                    fontFamily = NotoVariableFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .clickable(onClick = onBack)
-                        .padding(end = 12.dp),
+                MagazineBackArrow(
+                    onClick = onBack,
+                    modifier = Modifier.padding(end = 4.dp),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -129,6 +128,47 @@ fun MagazineMasthead(
             }
         }
         Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+
+/**
+ * 装饰性大返回箭头：不显示文字，绘制粗线箭头作为版面元素与大标题呼应
+ */
+@Composable
+private fun MagazineBackArrow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val color = MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(width = 22.dp, height = 36.dp)) {
+            val w = size.width
+            val h = size.height
+            val stroke = 3.dp.toPx()
+            val inset = stroke / 2f
+            // 折线「<」形返回箭头：两段连续斜线，圆头圆角
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w - inset, inset)
+                lineTo(inset, h / 2f)
+                lineTo(w - inset, h - inset)
+            }
+            drawPath(
+                path = path,
+                color = color,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = stroke,
+                    cap = StrokeCap.Round,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                ),
+            )
+        }
     }
 }
 
@@ -213,7 +253,6 @@ private fun TextCoverCard(
         modifier = Modifier
             .width(156.dp)
             .aspectRatio(1f)
-            .shadow(elevation = 2.dp, shape = RectangleShape, clip = false)
             .background(bgColor)
             .clickable(onClick = onClick),
     ) {

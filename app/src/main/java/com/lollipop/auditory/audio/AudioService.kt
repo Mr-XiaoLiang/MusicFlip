@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
@@ -21,6 +22,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.lollipop.auditory.R
+import com.lollipop.auditory.data.CoverRepository
 import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.player.state.PlayMode
@@ -28,6 +30,12 @@ import com.lollipop.auditory.player.state.PlayerCommands
 import com.lollipop.auditory.player.state.PlayerState
 import com.lollipop.auditory.player.state.PlayerStateRepository
 import com.lollipop.common.tools.LLog.Companion.registerLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 class AudioService : MediaSessionService() {
@@ -39,6 +47,7 @@ class AudioService : MediaSessionService() {
         const val EMPTY_NOTIFICATION_ID = 233
     }
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mediaSession: MediaSession? = null
     private var player: ExoPlayer? = null
 
@@ -94,9 +103,14 @@ class AudioService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     private fun createPlayer() {
         val exoPlayer = ExoPlayer.Builder(this).build()
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
+            .build()
         exoPlayer.addListener(audioEventObserver.playerListener)
         exoPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                attachArtwork(exoPlayer, exoPlayer.currentMediaItemIndex)
                 publishState()
             }
 
@@ -226,6 +240,7 @@ class AudioService : MediaSessionService() {
                     },
                 )
                 originalItems = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }
+                attachArtwork(p, p.currentMediaItemIndex)
                 publishState()
             }
 
@@ -351,6 +366,29 @@ class AudioService : MediaSessionService() {
         publishState()
     }
 
+    private fun attachArtwork(p: ExoPlayer, index: Int) {
+        if (index !in 0 until p.mediaItemCount) return
+        val item = p.getMediaItemAt(index)
+        if (item.mediaMetadata.artworkData != null) return
+        val track = resolveTrack(item.mediaId) ?: return
+        serviceScope.launch {
+            val bytes = CoverRepository.loadArtworkBytes(applicationContext, track) ?: return@launch
+            withContext(Dispatchers.Main) {
+                if (player !== p) return@withContext
+                if (index !in 0 until p.mediaItemCount) return@withContext
+                val current = p.getMediaItemAt(index)
+                if (current.mediaId != item.mediaId || current.mediaMetadata.artworkData != null) {
+                    return@withContext
+                }
+                val updatedMetadata = current.mediaMetadata.buildUpon()
+                    .setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .build()
+                p.replaceMediaItem(index, current.buildUpon().setMediaMetadata(updatedMetadata).build())
+                log.i("attachArtwork: ${item.mediaId} bytes=${bytes.size}")
+            }
+        }
+    }
+
     private fun resolveTrack(mediaId: String): Track? {
         return PlayerStateRepository.catalog.value[mediaId]
     }
@@ -384,6 +422,7 @@ class AudioService : MediaSessionService() {
         mediaSession = null
         player = null
         PlayerStateRepository.onCatalogUpdated = null
+        serviceScope.cancel()
         super.onDestroy()
     }
 

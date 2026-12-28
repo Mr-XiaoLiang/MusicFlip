@@ -94,7 +94,7 @@ object AudioEvaluation {
     }
 
     val ARCHIVE by lazy {
-        AudioFlag.Excellent("Archive")
+        AudioFlag.Good("Archive")
     }
 
     val LQ by lazy {
@@ -111,6 +111,62 @@ object AudioEvaluation {
 
     val ULTRA by lazy {
         AudioFlag.Excellent("ULTRA")
+    }
+
+    /**
+     * 根据曲目元数据计算一组展示用标签（阴刻 / 阳刻 / 纯文字三种级别）
+     */
+    fun evaluate(track: com.lollipop.auditory.library.Track): List<AudioFlag> {
+        val flags = ArrayList<AudioFlag>()
+        val mime = track.mimeType.lowercase()
+        val lossless = mime.contains("flac") || mime.contains("wav") ||
+            mime.contains("ape") || mime.contains("alac") || mime.contains("aiff") ||
+            mime.contains("pcm") || mime.contains("dsd") || mime.contains("dsf") ||
+            mime.contains("dff")
+        val dsd = mime.contains("dsd") || mime.contains("dsf") || mime.contains("dff") ||
+            track.title.endsWith(".dsf", ignoreCase = true) ||
+            track.title.endsWith(".dff", ignoreCase = true)
+        val rate = track.sampleRate
+        val depth = track.bitDepth
+        val bitrate = track.bitrate
+
+        if (dsd) flags.add(DSD_DXD)
+        if (dsd || rate >= 192000) flags.add(MASTER)
+        if (rate > 44100 && depth >= 24) flags.add(HI_RES)
+        if (rate == 96000 && lossless) flags.add(STUDIO)
+        if (rate == 176400) flags.add(VINYL)
+        if (lossless) flags.add(LOSSLESS)
+
+        when {
+            depth >= 32 -> flags.add(BIT_DEPTH_32)
+            depth >= 24 -> flags.add(BIT_DEPTH_24)
+            depth in 1..16 -> flags.add(BIT_DEPTH_16)
+        }
+
+        when {
+            bitrate >= 3000000 -> flags.add(ULTRA)
+            bitrate >= 1400000 -> flags.add(CD)
+            bitrate >= 256000 -> flags.add(HQ)
+            bitrate in 1..255999 -> flags.add(LQ)
+        }
+
+        if (track.title.isNotBlank() && track.artist.isNotBlank() &&
+            track.artist != "<unknown>"
+        ) {
+            flags.add(ARCHIVE)
+        }
+
+        if (!lossless && !dsd) {
+            val fmt = when {
+                mime.contains("mpeg") || mime.contains("mp3") -> "MP3"
+                mime.contains("mp4") || mime.contains("aac") -> "AAC"
+                mime.contains("ogg") || mime.contains("vorbis") || mime.contains("opus") -> "OGG"
+                mime.isNotBlank() -> mime.substringAfter('/').uppercase().take(5)
+                else -> ""
+            }
+            if (fmt.isNotBlank()) flags.add(AudioFlag.Ordinary(fmt))
+        }
+        return flags
     }
 
 }

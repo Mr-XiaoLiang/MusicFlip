@@ -21,53 +21,32 @@ enum class CoverMaskKind {
     NONE,
 }
 
-enum class CoverMaskStyle {
-    RANDOM,
-    CIRCLE,
-    ARCH,
-    DIAGONAL,
-    ROUNDED,
-    CUT_CORNER,
-    LEAF,
-    NONE,
-}
-
 object CoverMaskPrefs {
 
     private const val PREFS_NAME = "musicflip_cover_mask"
-    private const val KEY_STYLE = "style"
+    private const val KEY_ENABLED = "mask_enabled"
 
-    fun currentStyle(context: Context): CoverMaskStyle {
-        val name = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_STYLE, CoverMaskStyle.RANDOM.name)
-        return runCatching { CoverMaskStyle.valueOf(name.orEmpty()) }
-            .getOrDefault(CoverMaskStyle.RANDOM)
+    fun isMaskEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED, true)
     }
 
-    fun saveStyle(context: Context, style: CoverMaskStyle) {
+    fun setMaskEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_STYLE, style.name)
+            .putBoolean(KEY_ENABLED, enabled)
             .apply()
-    }
-
-    fun nextStyle(current: CoverMaskStyle): CoverMaskStyle {
-        val values = CoverMaskStyle.entries
-        return values[(values.indexOf(current) + 1) % values.size]
     }
 
 }
 
 fun queueMaskKinds(
     count: Int,
-    style: CoverMaskStyle,
+    maskEnabled: Boolean,
     seed: Int,
 ): List<CoverMaskKind> {
     if (count <= 0) return emptyList()
-    if (style == CoverMaskStyle.NONE) return List(count) { CoverMaskKind.NONE }
-    if (style != CoverMaskStyle.RANDOM) {
-        return List(count) { CoverMaskKind.valueOf(style.name) }
-    }
+    if (!maskEnabled) return List(count) { CoverMaskKind.NONE }
     val candidates = CoverMaskKind.entries.filter { it != CoverMaskKind.NONE }
     val random = Random(seed)
     val result = ArrayList<CoverMaskKind>(count)

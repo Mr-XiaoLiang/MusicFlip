@@ -29,6 +29,7 @@ class PermissionLauncher(
 
     private val permissionList = listOf(
         Permission.ReadMedia,
+        Permission.ReadVideo,
         Permission.Notification
     )
 
@@ -199,6 +200,30 @@ class PermissionLauncher(
                     } else {
                         R.string.info_permission_read_external_storage_explanation
                     }
+                }
+
+        }
+
+
+        object ReadVideo : Permission() {
+
+            override val key: String
+                get() {
+                    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Manifest.permission.READ_MEDIA_VIDEO
+                    } else {
+                        Manifest.permission.READ_EXTERNAL_STORAGE
+                    }
+                }
+
+            override val labelRes: Int
+                get() {
+                    return R.string.title_permission_read_media_video
+                }
+
+            override val explanationRes: Int
+                get() {
+                    return R.string.info_permission_read_media_video_explanation
                 }
 
         }

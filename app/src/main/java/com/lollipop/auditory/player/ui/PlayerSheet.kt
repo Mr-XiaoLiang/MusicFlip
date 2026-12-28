@@ -101,11 +101,11 @@ fun PlayerSheet(
     val playerState by controller.state.collectAsStateWithLifecycle()
     val isDark by UIStateRepository.isDarkMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var maskStyle by remember { mutableStateOf(CoverMaskPrefs.currentStyle(context)) }
-    val maskKinds = remember(playerState.queue.id, playerState.queue.tracks.size, maskStyle) {
+    var maskEnabled by remember { mutableStateOf(CoverMaskPrefs.isMaskEnabled(context)) }
+    val maskKinds = remember(playerState.queue.id, playerState.queue.tracks.size, maskEnabled) {
         queueMaskKinds(
             count = playerState.queue.tracks.size,
-            style = maskStyle,
+            maskEnabled = maskEnabled,
             seed = playerState.queue.id.hashCode(),
         )
     }
@@ -113,6 +113,9 @@ fun PlayerSheet(
         playerState.currentTrack?.let { UIStateRepository.onTrackColorChanged(it.colorHash) }
     }
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
+    val safeStart = safeInsets.calculateStartPadding(layoutDirection)
+    val safeEnd = safeInsets.calculateEndPadding(layoutDirection)
     val navigationBottom = safeInsets.calculateBottomPadding()
     val miniBarHeight = 64.dp + navigationBottom
     val queueHeightFraction = 2f / 3f
@@ -148,12 +151,11 @@ fun PlayerSheet(
             sheetState.updateAnchors(anchors, PlayerSheetAnchor.Collapsed)
         }
 
-        val layoutDirection = LocalLayoutDirection.current
         content(
             PaddingValues(
-                start = safeInsets.calculateStartPadding(layoutDirection),
+                start = safeStart,
                 top = 0.dp,
-                end = safeInsets.calculateEndPadding(layoutDirection),
+                end = safeEnd,
                 bottom = miniBarHeight,
             )
         )
@@ -170,6 +172,8 @@ fun PlayerSheet(
             state = playerState,
             controller = controller,
             navigationBottom = navigationBottom,
+            startInset = safeStart,
+            endInset = safeEnd,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .offset { IntOffset(0, sheetOffset().roundToInt()) }
@@ -183,6 +187,8 @@ fun PlayerSheet(
             sheetState = sheetState,
             scope = scope,
             navigationBottom = navigationBottom,
+            startInset = safeStart,
+            endInset = safeEnd,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .offset {
@@ -197,9 +203,9 @@ fun PlayerSheet(
             maskKinds = maskKinds,
             isDark = isDark,
             onCycleMask = {
-                val next = CoverMaskPrefs.nextStyle(maskStyle)
-                maskStyle = next
-                CoverMaskPrefs.saveStyle(context, next)
+                val next = !maskEnabled
+                maskEnabled = next
+                CoverMaskPrefs.setMaskEnabled(context, next)
             },
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -259,6 +265,8 @@ private fun MiniPlayerBar(
     state: PlayerState,
     controller: PlayerController,
     navigationBottom: Dp,
+    startInset: Dp,
+    endInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -266,7 +274,8 @@ private fun MiniPlayerBar(
             .fillMaxWidth()
             .height(height)
             .shadow(elevation = 4.dp, shape = RectangleShape, clip = false)
-            .background(MaterialTheme.colorScheme.primary),
+            .background(MaterialTheme.colorScheme.primary)
+            .padding(start = startInset, end = endInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -429,14 +438,17 @@ private fun FullPlayerPage(
         }
         val wide = width >= 600.dp
         val compactHeight = height < 480.dp
+        val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+        val safeBottom = safeInsets.calculateBottomPadding()
+        val safeEnd = safeInsets.calculateEndPadding(LocalLayoutDirection.current)
         PlayPauseButton(
             isPlaying = state.isPlaying,
             onClick = { controller.send(PlayerCommand.TogglePlay) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(
-                    bottom = if (compactHeight) 24.dp else 72.dp,
-                    end = if (wide) 40.dp else 24.dp,
+                    bottom = safeBottom + if (compactHeight) 24.dp else 72.dp,
+                    end = safeEnd + if (wide) 40.dp else 24.dp,
                 ),
         )
     }
@@ -466,6 +478,8 @@ private fun QueuePanel(
     sheetState: AnchoredDraggableState<PlayerSheetAnchor>,
     scope: CoroutineScope,
     navigationBottom: Dp,
+    startInset: Dp,
+    endInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     val connection = remember(sheetState, scope) {
@@ -479,8 +493,8 @@ private fun QueuePanel(
             .background(MaterialTheme.colorScheme.background)
             .nestedScroll(connection),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
+            start = startInset + 16.dp,
+            end = endInset + 16.dp,
             top = 16.dp,
             bottom = navigationBottom + 16.dp,
         ),

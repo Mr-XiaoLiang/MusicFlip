@@ -30,7 +30,8 @@ object CoverRepository {
     private val log by lazy { registerLog() }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val cache = LruCache<String, Bitmap>(80)
+    private val cache = LruCache<String, Bitmap>(24)
+    private val bytesCache = LruCache<String, ByteArray>(60)
     private val tasks = ConcurrentHashMap<String, Deferred<Bitmap?>>()
     private val activeFlows = ConcurrentHashMap<String, Flow<Bitmap?>>()
 
@@ -61,6 +62,33 @@ object CoverRepository {
             }
         }
         return withContext(NonCancellable) { deferred.await() }
+    }
+
+    suspend fun loadArtworkBytes(context: Context, track: Track, sizePx: Int = 256): ByteArray? {
+        val artworkKey = track.artworkKey ?: return null
+        val key = "$artworkKey@$sizePx"
+        bytesCache.get(key)?.let { return it }
+        val bitmap = executeLoad(context, artworkKey, track) ?: return null
+        val bytes = withContext(Dispatchers.IO) {
+            val scaled = if (bitmap.width > sizePx || bitmap.height > sizePx) {
+                val scale = sizePx.toFloat() / maxOf(bitmap.width, bitmap.height)
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+            } else {
+                bitmap
+            }
+            java.io.ByteArrayOutputStream().use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                out.toByteArray()
+            }
+        }
+        if (bytes.isEmpty()) return null
+        bytesCache.put(key, bytes)
+        return bytes
     }
 
     private fun loadThumbnail(context: Context, track: Track): Bitmap? {

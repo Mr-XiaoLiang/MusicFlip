@@ -15,6 +15,8 @@ data class Track(
     val duration: Long,
     val sampleRate: Int = 0,
     val bitDepth: Int = 0,
+    val bitrate: Int = 0,
+    val mimeType: String = "",
     val artworkKey: String? = null,
     val playback: PlaybackDescriptor,
 ) {

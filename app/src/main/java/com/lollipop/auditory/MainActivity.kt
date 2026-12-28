@@ -24,6 +24,7 @@ import com.lollipop.auditory.base.AuditoryBasicActivity
 import com.lollipop.auditory.library.LocalLibraryRegistry
 import com.lollipop.auditory.library.LibraryRegistry
 import com.lollipop.auditory.library.PlayQueue
+import com.lollipop.auditory.library.asVideoTrack
 import com.lollipop.auditory.model.LocalAudioViewModel
 import com.lollipop.auditory.model.ViewModelGroup
 import com.lollipop.auditory.page.MusicFlipNavHost
@@ -34,6 +35,7 @@ import com.lollipop.auditory.player.state.LocalPlayerController
 import com.lollipop.auditory.player.state.PlayerStateRepository
 import com.lollipop.auditory.player.ui.PlayerSheet
 import com.lollipop.auditory.state.AudioRepository
+import com.lollipop.auditory.state.VideoRepository
 import com.lollipop.auditory.tool.LocalPermissionLauncher
 import com.lollipop.auditory.tool.PermissionLauncher
 import com.lollipop.auditory.ui.MediaFlowTheme
@@ -86,12 +88,19 @@ class MainActivity : AuditoryBasicActivity() {
             return
         }
         val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
+        val videos by VideoRepository.videos.collectAsStateWithLifecycle()
         val localLibrary = LocalLibraryRegistry.current.get("local")
-        androidx.compose.runtime.LaunchedEffect(songs, localLibrary) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            VideoRepository.refresh(context.applicationContext)
+        }
+        androidx.compose.runtime.LaunchedEffect(songs, videos, localLibrary) {
             val nextQueue = localLibrary?.queue(
                 com.lollipop.auditory.library.QueueRequest("local", "all")
             ) ?: PlayQueue("local/all", "Local")
-            PlayerStateRepository.publishCatalog(nextQueue.tracks)
+            PlayerStateRepository.publishCatalog(
+                nextQueue.tracks + videos.map { it.asVideoTrack() }
+            )
         }
         val navController = rememberNavController()
         val statusBarTop = androidx.compose.foundation.layout.WindowInsets.statusBars

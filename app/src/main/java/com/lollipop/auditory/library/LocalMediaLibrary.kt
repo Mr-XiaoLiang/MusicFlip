@@ -1,6 +1,9 @@
 package com.lollipop.auditory.library
 
+import android.content.ContentUris
+import android.provider.MediaStore
 import com.lollipop.auditory.data.AudioInfo
+import com.lollipop.auditory.data.VideoInfo
 import com.lollipop.auditory.state.AudioRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -68,7 +71,22 @@ internal fun AudioInfo.asTrack(): Track {
         duration = duration,
         sampleRate = sampleRate,
         bitDepth = bitDepth,
+        bitrate = bitrate,
+        mimeType = mimeType,
         artworkKey = if (albumId != 0L) "local://album/$albumId" else null,
+        playback = PlaybackDescriptor.Local(uri),
+    )
+}
+
+internal fun VideoInfo.asVideoTrack(): Track {
+    val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+    return Track(
+        id = "video://$id",
+        title = displayName,
+        artist = artist.ifBlank { folderName }.ifBlank { "视频" },
+        album = album,
+        duration = duration,
+        artworkKey = "video://$id",
         playback = PlaybackDescriptor.Local(uri),
     )
 }

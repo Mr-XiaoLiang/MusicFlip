@@ -77,6 +77,14 @@ class AudioInfo(
      * 位深（bit）
      */
     val bitDepth: Int = 0,
+    /**
+     * 比特率（bps）
+     */
+    val bitrate: Int = 0,
+    /**
+     * MIME 类型
+     */
+    val mimeType: String = "",
 ) {
 
     val titleHash by lazy {

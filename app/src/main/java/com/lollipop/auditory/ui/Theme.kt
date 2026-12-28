@@ -42,6 +42,25 @@ val NotoVariableFontFamily = FontFamily(
     )
 )
 
+@OptIn(ExperimentalTextApi::class)
+val RobotoVariableFontFamily = FontFamily(
+    Font(
+        resId = R.font.roboto_variable_font_wght,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = R.font.roboto_variable_font_wght,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+    ),
+    Font(
+        resId = R.font.roboto_variable_font_wght,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700))
+    )
+)
+
 val AppTypography = androidx.compose.material3.Typography(
     // 标题类：自动匹配到 noto_bold.ttf
     titleLarge = TextStyle(

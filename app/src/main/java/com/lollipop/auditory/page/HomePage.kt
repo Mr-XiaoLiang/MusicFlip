@@ -22,6 +22,8 @@ import androidx.navigation.NavController
 import com.lollipop.auditory.library.LocalLibraryRegistry
 import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.library.asTrack
+import com.lollipop.auditory.library.asVideoTrack
+import com.lollipop.auditory.state.VideoRepository
 import com.lollipop.auditory.player.state.LocalPlayerController
 import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.player.state.PlayerStateRepository
@@ -42,11 +44,15 @@ fun HomePage(
     navController: NavController,
 ) {
     val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
+    val videos by VideoRepository.videos.collectAsStateWithLifecycle()
     val controller = LocalPlayerController.current
     val playerState by controller.state.collectAsStateWithLifecycle()
     val registry = LocalLibraryRegistry.current
     val localQueue = remember(songs) {
         PlayQueue("local/all", "Local", tracks = songs.map { it.asTrack() })
+    }
+    val videoQueue = remember(videos) {
+        PlayQueue("video/all", "视频", tracks = videos.map { it.asVideoTrack() })
     }
     val remoteLibraries = remember(registry) {
         registry.all.filter { it.sourceId != "local" }
@@ -156,6 +162,32 @@ fun HomePage(
                         }
                     },
                 )
+            }
+
+            if (videoQueue.tracks.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    MagazineSectionTitle(title = "视频")
+                }
+                item {
+                    MagazineCardRail(
+                        items = videoQueue.tracks.map { track ->
+                            MagazineCardItem(
+                                key = "video-${track.id}",
+                                title = track.displayName,
+                                subtitle = track.artist,
+                                seed = track.colorHash,
+                                track = track,
+                            )
+                        },
+                        onClick = { card ->
+                            val index = videoQueue.tracks.indexOfFirst { it.id == card.track?.id }
+                            if (index >= 0) {
+                                controller.send(PlayerCommand.Play(videoQueue, index))
+                            }
+                        },
+                    )
+                }
             }
 
             item {

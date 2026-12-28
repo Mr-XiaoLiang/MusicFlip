@@ -2,9 +2,11 @@ package com.lollipop.auditory.audio
 
 import android.app.Activity
 import android.content.Intent
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import com.lollipop.auditory.data.AudioInfo
+import com.lollipop.auditory.library.PlaybackDescriptor
+import com.lollipop.auditory.library.Track
 
 object AudioServiceHelper {
 
@@ -12,17 +14,19 @@ object AudioServiceHelper {
         activity.startForegroundService(intent)
     }
 
-    fun toMediaItem(info: AudioInfo): MediaItem {
+    fun toMediaItem(track: Track): MediaItem {
+        val uri = when (val playback = track.playback) {
+            is PlaybackDescriptor.Local -> playback.uri
+            is PlaybackDescriptor.Remote -> playback.url.toUri()
+        }
         return MediaItem.Builder()
-            .setMediaId("local_id")
-            .setUri(info.uri) // 本地音频文件的 Uri
+            .setMediaId(track.id)
+            .setUri(uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(info.displayName)
-                    .setArtist(info.artist)
-                    .setAlbumTitle(info.album)
-                    // 如果你有本地解析出来的封面图片 Bitmap，可以直接转成字节数组传给系统
-                    // .setArtworkData(artworkByteArray, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .setTitle(track.displayName)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
                     .build()
             )
             .build()

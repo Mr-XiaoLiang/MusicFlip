@@ -1,7 +1,5 @@
 package com.lollipop.auditory.model
 
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lollipop.auditory.data.AudioInfo
@@ -15,15 +13,8 @@ class ThemeViewModel : ViewModel() {
     val playingInfo: StateFlow<AudioInfo?> = UIStateRepository.playingInfo
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000), // 离线 5 秒后停止订阅节省资源
-            initialValue = null
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null,
         )
-
-    /**
-     * 播放器悬浮高度
-     * 单位为px
-     * 默认值为0，表示被隐藏了，其实这是不可能的
-     */
-    val playerPeekHeight = mutableIntStateOf(0)
 
 }

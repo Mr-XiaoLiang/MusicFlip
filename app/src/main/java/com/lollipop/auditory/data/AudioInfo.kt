@@ -68,7 +68,15 @@ class AudioInfo(
     /**
      * 年份
      */
-    val year: Int
+    val year: Int,
+    /**
+     * 采样率（Hz）
+     */
+    val sampleRate: Int = 0,
+    /**
+     * 位深（bit）
+     */
+    val bitDepth: Int = 0,
 ) {
 
     val titleHash by lazy {

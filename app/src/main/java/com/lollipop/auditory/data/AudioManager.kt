@@ -27,7 +27,9 @@ object AudioManager {
         ALBUM_ID(key = MediaStore.Audio.Media.ALBUM_ID),
         DATE_ADDED(key = MediaStore.Audio.Media.DATE_ADDED),
         TRACK(key = MediaStore.Audio.Media.TRACK),
-        YEAR(key = MediaStore.Audio.Media.YEAR);
+        YEAR(key = MediaStore.Audio.Media.YEAR),
+        SAMPLE_RATE(key = MediaStore.Audio.Media.SAMPLERATE),
+        BITS_PER_SAMPLE(key = MediaStore.Audio.Media.BITS_PER_SAMPLE);
 
         fun getIndex(cursor: Cursor): Int {
             return cursor.getColumnIndex(key)
@@ -82,7 +84,9 @@ object AudioManager {
                         albumId = audioCursor.getAlbumId(),
                         dateAdded = audioCursor.getDateAdded(),
                         trackNumber = audioCursor.getTrack(),
-                        year = audioCursor.getYear()
+                        year = audioCursor.getYear(),
+                        sampleRate = audioCursor.getSampleRate(),
+                        bitDepth = audioCursor.getBitDepth()
                     )
                 )
             }
@@ -109,6 +113,8 @@ object AudioManager {
         val dateAddedCol = AudioColumn.DATE_ADDED.getIndex(cursor)
         val trackCol = AudioColumn.TRACK.getIndex(cursor)
         val yearCol = AudioColumn.YEAR.getIndex(cursor)
+        val sampleRateCol = AudioColumn.SAMPLE_RATE.getIndex(cursor)
+        val bitDepthCol = AudioColumn.BITS_PER_SAMPLE.getIndex(cursor)
 
         fun getId(): Long {
             return getLong(idCol, 0L)
@@ -172,6 +178,14 @@ object AudioManager {
 
         fun getYear(): Int {
             return getInt(yearCol, 0)
+        }
+
+        fun getSampleRate(): Int {
+            return getInt(sampleRateCol, 0)
+        }
+
+        fun getBitDepth(): Int {
+            return getInt(bitDepthCol, 0)
         }
 
         private fun getString(index: Int, def: String): String {

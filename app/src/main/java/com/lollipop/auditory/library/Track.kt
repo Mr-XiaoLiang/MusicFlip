@@ -1,0 +1,26 @@
+package com.lollipop.auditory.library
+
+import android.net.Uri
+
+sealed interface PlaybackDescriptor {
+    data class Local(val uri: Uri) : PlaybackDescriptor
+    data class Remote(val url: String) : PlaybackDescriptor
+}
+
+data class Track(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val duration: Long,
+    val sampleRate: Int = 0,
+    val bitDepth: Int = 0,
+    val artworkKey: String? = null,
+    val playback: PlaybackDescriptor,
+) {
+    val displayName: String
+        get() = title.ifBlank { id.substringAfterLast('/') }
+
+    val colorHash: Int
+        get() = "$title|$artist|$album".hashCode()
+}

@@ -2,24 +2,24 @@ package com.lollipop.auditory.base
 
 import android.content.res.Configuration
 import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import com.lollipop.auditory.state.UIStateRepository
-import com.lollipop.common.ui.page.CustomOrientationActivity
 
-abstract class AuditoryBasicActivity : CustomOrientationActivity() {
+abstract class AuditoryBasicActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         updateDarkMode(resources.configuration)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // 捕获系统暗色模式变化
         updateDarkMode(newConfig)
     }
 
     private fun updateDarkMode(config: Configuration) {
-        // 捕获系统暗色模式变化
         UIStateRepository.onDarkModeChanged(checkUiModeIsDark(config.uiMode))
     }
 

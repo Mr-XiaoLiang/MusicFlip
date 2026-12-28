@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
@@ -14,8 +15,20 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.lollipop.auditory.R
+import com.lollipop.auditory.library.PlayQueue
+import com.lollipop.auditory.library.Track
+import com.lollipop.auditory.player.state.PlayMode
+import com.lollipop.auditory.player.state.PlayerCommands
+import com.lollipop.auditory.player.state.PlayerState
+import com.lollipop.auditory.player.state.PlayerStateRepository
 import com.lollipop.common.tools.LLog.Companion.registerLog
+import kotlin.random.Random
 
 class AudioService : MediaSessionService() {
 
@@ -27,10 +40,28 @@ class AudioService : MediaSessionService() {
     }
 
     private var mediaSession: MediaSession? = null
+    private var player: ExoPlayer? = null
+
+    private var queueMeta = PlayQueue("local/all", "Local")
+    private var originalItems: List<MediaItem> = emptyList()
+    private var playMode: PlayMode = PlayMode.SEQUENTIAL
+    private var gaplessOffloadEnabled: Boolean = true
+    private var offloadEnabled: Boolean = true
+
     private val audioEventObserver = AudioEventObserver(::requestCurrentPosition).apply {
+        updateInterval = 500L
         add(object : AudioListener {
+            override fun onAudioProgress(position: Long) {
+                publishState(position)
+            }
+
             override fun onPlay() {
                 updateForegroundNotification()
+                publishState()
+            }
+
+            override fun onPause() {
+                publishState()
             }
         })
     }
@@ -41,55 +72,76 @@ class AudioService : MediaSessionService() {
         super.onCreate()
         createPlayer()
         createNotificationChannel()
+        PlayerStateRepository.onCatalogUpdated = { publishState() }
     }
 
     @OptIn(UnstableApi::class)
     private fun requestCurrentPosition(): Long {
-        try {
-            val exoPlayer = mediaSession?.player ?: return 0
-            if (exoPlayer is ExoPlayer) {
-                if (exoPlayer.isReleased) {
-                    return 0
-                }
-            }
-            if (exoPlayer.availableCommands.contains(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)) {
-                return exoPlayer.currentPosition
+        return try {
+            val p = player ?: return 0L
+            if (p.isReleased) return 0L
+            if (p.availableCommands.contains(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)) {
+                p.currentPosition
+            } else {
+                0L
             }
         } catch (e: Throwable) {
             log.e("fetchCurrentProgress", e)
+            0L
         }
-        return 0
     }
-
 
     @OptIn(UnstableApi::class)
     private fun createPlayer() {
-        val player = ExoPlayer.Builder(this)
+        val exoPlayer = ExoPlayer.Builder(this).build()
+        exoPlayer.addListener(audioEventObserver.playerListener)
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                publishState()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                publishState()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                publishState()
+            }
+
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                publishState()
+            }
+        })
+        applyOffloadPreferences(exoPlayer)
+        player = exoPlayer
+        mediaSession = MediaSession.Builder(this, exoPlayer)
+            .setCallback(SessionCallback())
             .build()
-        player.addListener(audioEventObserver.playerListener)
-        player.trackSelectionParameters = player.trackSelectionParameters
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applyOffloadPreferences(exoPlayer: ExoPlayer) {
+        val mode = if (offloadEnabled) {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        val preferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
+            .setAudioOffloadMode(mode)
+            .setIsGaplessSupportRequired(gaplessOffloadEnabled)
+            .build()
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
-            .setAudioOffloadPreferences(
-                TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                    .setAudioOffloadMode(
-                        TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
-                    )
-                    // Add additional options as needed
-                    .setIsGaplessSupportRequired(true)
-                    .build()
-            )
+            .setAudioOffloadPreferences(preferences)
             .build()
-        mediaSession = MediaSession.Builder(this, player).build()
     }
 
     @OptIn(UnstableApi::class)
     private fun createNotificationChannel() {
-        // 1. 创建一个自定义的通知提供者
         val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
-            .setChannelId(MUSIC_PLAYBACK_CHANNEL) // 自定义通知渠道 ID
-            .setChannelName(R.string.notification_channel_playback)  // 自定义渠道名称
+            .setChannelId(MUSIC_PLAYBACK_CHANNEL)
+            .setChannelName(R.string.notification_channel_playback)
             .build()
-        // 2. 将其设置给 Service，覆盖系统的默认样式
         setMediaNotificationProvider(notificationProvider)
     }
 
@@ -102,24 +154,22 @@ class AudioService : MediaSessionService() {
         NotificationChannel(
             MUSIC_FOREGROUND_CHANNEL,
             getString(R.string.notification_channel_foreground),
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_LOW,
         ).also {
             getSystemService(NotificationManager::class.java).createNotificationChannel(it)
         }
-        // 1. 立即触发一个合法的空/占位通知，解除5秒崩溃限制
         val placeholderNotification = NotificationCompat.Builder(this, MUSIC_FOREGROUND_CHANNEL)
-            .setSmallIcon(R.drawable.play_arrow_24) // 必须设置图标
+            .setSmallIcon(R.drawable.play_arrow_24)
             .setContentTitle(getString(R.string.app_name))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
 
-        // 2. 绑定前台服务（Android 14+ 需指定 FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 EMPTY_NOTIFICATION_ID,
                 placeholderNotification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
         } else {
             startForeground(EMPTY_NOTIFICATION_ID, placeholderNotification)
@@ -129,13 +179,201 @@ class AudioService : MediaSessionService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         updateForegroundNotification()
-        // START_STICKY 确保服务如果被系统意外回收，在内存充足时会自动重启
         return START_STICKY
     }
 
-
-    override fun onGetSession(p0: MediaSession.ControllerInfo): MediaSession? {
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         return mediaSession
+    }
+
+    private inner class SessionCallback : MediaSession.Callback {
+
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val sessionCommandsBuilder = SessionCommands.Builder()
+            PlayerCommands.all().forEach { sessionCommandsBuilder.add(it) }
+            val sessionCommands = sessionCommandsBuilder.build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            command: SessionCommand,
+            args: android.os.Bundle,
+        ): ListenableFuture<SessionResult> {
+            handleCustomCommand(command, args)
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun handleCustomCommand(command: SessionCommand, args: android.os.Bundle) {
+        val p = player ?: return
+        when (command.customAction) {
+            PlayerCommands.SET_QUEUE.customAction -> {
+                queueMeta = PlayQueue(
+                    id = args.getString(PlayerCommands.ARG_QUEUE_ID).orEmpty(),
+                    title = args.getString(PlayerCommands.ARG_QUEUE_TITLE).orEmpty(),
+                    subtitle = args.getString(PlayerCommands.ARG_QUEUE_SUBTITLE).orEmpty(),
+                    tracks = buildList {
+                        repeat(p.mediaItemCount) { addAll(listOfNotNull(resolveTrack(p.getMediaItemAt(it).mediaId))) }
+                    },
+                )
+                originalItems = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }
+                publishState()
+            }
+
+            PlayerCommands.PLAY_INDEX.customAction -> {
+                val index = args.getInt(PlayerCommands.ARG_INDEX, -1)
+                if (index in 0 until p.mediaItemCount) {
+                    p.seekTo(index, 0L)
+                    p.play()
+                }
+            }
+
+            PlayerCommands.SET_PLAY_MODE.customAction -> {
+                val modeName = args.getString(PlayerCommands.ARG_MODE)
+                val mode = runCatching { PlayMode.valueOf(modeName.orEmpty()) }.getOrNull() ?: return
+                setPlayMode(p, mode)
+            }
+
+            PlayerCommands.MOVE_QUEUE_ITEM.customAction -> {
+                val from = args.getInt(PlayerCommands.ARG_FROM, -1)
+                val to = args.getInt(PlayerCommands.ARG_TO, -1)
+                moveQueueItem(p, from, to)
+            }
+
+            PlayerCommands.REMOVE_QUEUE_ITEM.customAction -> {
+                val index = args.getInt(PlayerCommands.ARG_INDEX, -1)
+                removeQueueItem(p, index)
+            }
+
+            PlayerCommands.SET_GAPLESS_OFFLOAD.customAction -> {
+                gaplessOffloadEnabled = args.getBoolean(PlayerCommands.ARG_ENABLED, true)
+                applyOffloadPreferences(p)
+                publishState()
+            }
+
+            PlayerCommands.SET_OFFLOAD.customAction -> {
+                offloadEnabled = args.getBoolean(PlayerCommands.ARG_ENABLED, true)
+                applyOffloadPreferences(p)
+                publishState()
+            }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun setPlayMode(p: ExoPlayer, mode: PlayMode) {
+        val currentId = p.currentMediaItem?.mediaId
+        playMode = mode
+        p.repeatMode = when (mode) {
+            PlayMode.REPEAT_ONE -> Player.REPEAT_MODE_ONE
+            PlayMode.REPEAT_ALL -> Player.REPEAT_MODE_ALL
+            else -> Player.REPEAT_MODE_OFF
+        }
+        val items = if (mode == PlayMode.SHUFFLE) {
+            if (originalItems.isEmpty()) {
+                originalItems = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }
+            }
+            shuffled(originalItems)
+        } else {
+            originalItems
+        }
+        val targetIndex = items.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
+        if (items.isNotEmpty()) {
+            p.setMediaItems(items, minOf(targetIndex, items.lastIndex), p.currentPosition)
+        }
+        publishState()
+    }
+
+    private fun shuffled(items: List<MediaItem>): List<MediaItem> {
+        if (items.size <= 1) return items
+        val result = items.toMutableList()
+        val random = Random(System.currentTimeMillis())
+        for (i in result.lastIndex downTo 1) {
+            val j = random.nextInt(i + 1)
+            val tmp = result[i]
+            result[i] = result[j]
+            result[j] = tmp
+        }
+        // 避免随机后首曲恰好与原顺序相同
+        if (result.first().mediaId == items.first().mediaId && result.size > 1) {
+            val tmp = result[0]
+            result[0] = result[1]
+            result[1] = tmp
+        }
+        return result
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun moveQueueItem(p: ExoPlayer, from: Int, to: Int) {
+        if (from !in 0 until p.mediaItemCount || to !in 0 until p.mediaItemCount || from == to) return
+        val currentId = p.currentMediaItem?.mediaId
+        val items = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }.toMutableList()
+        val item = items.removeAt(from)
+        items.add(to, item)
+        originalItems = originalItems.toMutableList().also { list ->
+            val originalPos = list.indexOfFirst { it.mediaId == item.mediaId }
+            if (originalPos >= 0) {
+                list.removeAt(originalPos)
+                list.add(to.coerceAtMost(list.lastIndex), item)
+            }
+        }
+        val newCurrentIndex = items.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
+        p.setMediaItems(items, newCurrentIndex, p.currentPosition)
+        publishState()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun removeQueueItem(p: ExoPlayer, index: Int) {
+        if (index !in 0 until p.mediaItemCount) return
+        val currentId = p.currentMediaItem?.mediaId
+        val items = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }.toMutableList()
+        val removed = items.removeAt(index)
+        originalItems = originalItems.toMutableList().also { list ->
+            list.removeAll { it.mediaId == removed.mediaId }
+        }
+        val newCurrentIndex = items.indexOfFirst { it.mediaId == currentId }
+        if (newCurrentIndex >= 0) {
+            p.setMediaItems(items, newCurrentIndex, p.currentPosition)
+        } else if (items.isNotEmpty()) {
+            p.setMediaItems(items, index.coerceAtMost(items.lastIndex), 0L)
+            p.play()
+        } else {
+            p.clearMediaItems()
+        }
+        publishState()
+    }
+
+    private fun resolveTrack(mediaId: String): Track? {
+        return PlayerStateRepository.catalog.value[mediaId]
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun publishState(positionOverride: Long? = null) {
+        val p = player ?: return
+        val tracks = buildList {
+            repeat(p.mediaItemCount) { addAll(listOfNotNull(resolveTrack(p.getMediaItemAt(it).mediaId))) }
+        }
+        val queue = queueMeta.copy(tracks = tracks)
+        PlayerStateRepository.publishState(
+            PlayerState(
+                queue = queue,
+                currentIndex = p.currentMediaItemIndex.coerceAtLeast(0),
+                isPlaying = p.isPlaying,
+                positionMs = positionOverride ?: p.currentPosition,
+                durationMs = p.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET } ?: 0L,
+                playMode = playMode,
+                gaplessOffloadEnabled = gaplessOffloadEnabled,
+                offloadEnabled = offloadEnabled,
+            )
+        )
     }
 
     override fun onDestroy() {
@@ -144,6 +382,8 @@ class AudioService : MediaSessionService() {
             release()
         }
         mediaSession = null
+        player = null
+        PlayerStateRepository.onCatalogUpdated = null
         super.onDestroy()
     }
 

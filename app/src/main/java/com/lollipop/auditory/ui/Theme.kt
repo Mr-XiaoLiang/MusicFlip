@@ -18,12 +18,6 @@ import com.lollipop.auditory.R
 import com.lollipop.auditory.state.UIStateRepository
 
 
-val DefaultDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF007E75),
-    secondary = Color(0xFFCC6B6B),
-    tertiary = Color(0xFF72935A)
-)
-
 @OptIn(ExperimentalTextApi::class)
 val NotoVariableFontFamily = FontFamily(
     // 1. 常规体 (W400)：映射到轴数值 400
@@ -79,9 +73,22 @@ fun MediaFlowTheme(
 
     val animatedColorScheme = rawScheme.copy(
         primary = animatedPrimary,
-        onPrimary = animatedOnSurface, // 同步文字色
+        onPrimary = animatedOnSurface,
+        secondary = animatedPrimary,
+        onSecondary = animatedOnSurface,
+        tertiary = animatedSurface,
+        onTertiary = animatedOnSurface,
+        background = animatedSurface,
+        onBackground = animatedOnSurface,
         surface = animatedSurface,
-        onSurface = animatedOnSurface
+        onSurface = animatedOnSurface,
+        surfaceVariant = animatedSurface,
+        onSurfaceVariant = animatedOnSurface,
+        surfaceContainer = animatedSurface,
+        surfaceContainerHigh = animatedSurface,
+        surfaceContainerHighest = animatedSurface,
+        surfaceContainerLow = animatedSurface,
+        surfaceContainerLowest = animatedSurface,
     )
 
     MaterialTheme(

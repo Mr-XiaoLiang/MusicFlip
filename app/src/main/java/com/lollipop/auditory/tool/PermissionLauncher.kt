@@ -7,9 +7,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -23,7 +23,7 @@ val LocalPermissionLauncher = staticCompositionLocalOf {
 }
 
 class PermissionLauncher(
-    private val activity: AppCompatActivity,
+    private val activity: ComponentActivity,
     private val onResultCallback: (StateMap) -> Unit
 ) {
 

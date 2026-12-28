@@ -1,0 +1,322 @@
+package com.lollipop.auditory.player.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.palette.graphics.Palette
+import com.lollipop.auditory.data.CoverRepository
+import com.lollipop.auditory.library.Track
+import com.lollipop.auditory.player.state.PlayerController
+import com.lollipop.auditory.player.state.PlayerState
+import com.lollipop.auditory.player.state.PlayerStateRepository
+import com.lollipop.auditory.state.UIStateRepository
+import com.lollipop.auditory.ui.MonetColor
+import com.lollipop.auditory.ui.MonetColor.getOnColor
+import com.lollipop.auditory.ui.NotoVariableFontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+@Composable
+fun MagazineSongPage(
+    track: Track,
+    pageIndex: Int,
+    totalCount: Int,
+    maskKind: CoverMaskKind,
+    state: PlayerState,
+    controller: PlayerController,
+    isDark: Boolean,
+    onCycleMask: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val bitmap by CoverRepository.cover(context, track).collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(bitmap, track.id) {
+        val current = bitmap
+        if (PlayerStateRepository.state.value.currentTrack?.id != track.id) return@LaunchedEffect
+        if (current == null) {
+            UIStateRepository.onTrackPaletteChanged(track.colorHash, null)
+            return@LaunchedEffect
+        }
+        val generated = withContext(Dispatchers.Default) { Palette.from(current).generate() }
+        if (PlayerStateRepository.state.value.currentTrack?.id == track.id) {
+            UIStateRepository.onTrackPaletteChanged(track.colorHash, generated)
+        }
+    }
+
+    val palette = remember(track.colorHash, isDark) {
+        MonetColor.generateMonetColors(null, track.colorHash, isDark)
+    }
+    val secondary = palette.secondaryColor
+    val onColor = palette.primaryColor.getOnColor()
+    val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val statusTop = safeInsets.calculateTopPadding()
+    val navigationBottom = safeInsets.calculateBottomPadding()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        palette.primaryColor,
+                        secondary,
+                    ),
+                ),
+            )
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = statusTop + 16.dp,
+                bottom = navigationBottom + 16.dp,
+            ),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                AudioFlagBadges(track = track, modifier = Modifier.weight(1f))
+                Text(
+                    text = "%02d/%02d".format(pageIndex + 1, totalCount.coerceAtLeast(1)),
+                    fontFamily = NotoVariableFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = onColor,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val coverWidth = minOf(maxWidth * 0.34f, if (maxWidth >= 600.dp) 240.dp else 180.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(coverWidth)
+                            .aspectRatio(1f)
+                            .clip(maskKind.toShape())
+                            .background(onColor.copy(alpha = 0.10f))
+                            .clickable(onClick = onCycleMask),
+                    ) {
+                        val cover = bitmap
+                        if (cover != null) {
+                            Image(
+                                bitmap = cover.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            CoverArtworkPlaceholder(
+                                seed = track.colorHash,
+                                color = onColor,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = track.artist.ifBlank { "—" },
+                        modifier = Modifier
+                            .rotate(-90f)
+                            .padding(bottom = 8.dp),
+                        fontFamily = NotoVariableFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = onColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(bottom = 72.dp),
+            ) {
+                val fontSize = rememberAutoFitFontSize(
+                    text = track.displayName,
+                    availableWidth = maxWidth * 0.62f,
+                    availableHeight = maxHeight * 0.66f,
+                    maxSp = if (maxWidth >= 600.dp) 160f else 120f,
+                )
+                Text(
+                    text = track.displayName,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .rotate(-15f),
+                    fontFamily = NotoVariableFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = fontSize.sp,
+                    lineHeight = fontSize.sp * 0.84f,
+                    letterSpacing = (-0.02).sp,
+                    color = onColor,
+                    maxLines = 6,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = formatTrackTime(state.positionMs),
+                    fontSize = 12.sp,
+                    fontFamily = NotoVariableFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    color = onColor,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                SegmentedProgress(
+                    state = state,
+                    controller = controller,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = formatTrackTime(state.durationMs),
+                    fontSize = 12.sp,
+                    fontFamily = NotoVariableFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    color = onColor,
+                )
+                // 为右下角悬浮播放按钮预留空间，避免遮挡时长
+                Spacer(modifier = Modifier.width(88.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberAutoFitFontSize(
+    text: String,
+    availableWidth: Dp,
+    availableHeight: Dp,
+    maxSp: Float = 120f,
+    minSp: Float = 12f,
+): Float {
+    val density = LocalDensity.current
+    val measurer: TextMeasurer = rememberTextMeasurer()
+    return remember(text, availableWidth, availableHeight, density, maxSp, minSp) {
+        val widthPx = with(density) { availableWidth.toPx() }.roundToInt().coerceAtLeast(1)
+        val heightPx = with(density) { availableHeight.toPx() }.roundToInt().coerceAtLeast(1)
+        var low = minSp
+        var high = maxSp
+        var best = minSp
+        repeat(14) {
+            val mid = (low + high) / 2f
+            val layout = measurer.measure(
+                text = text,
+                style = TextStyle(
+                    fontFamily = NotoVariableFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = mid.sp,
+                    lineHeight = mid.sp * 0.84f,
+                ),
+                constraints = Constraints(maxWidth = widthPx),
+            )
+            if (layout.size.width <= widthPx && layout.size.height <= heightPx) {
+                best = mid
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        best
+    }
+}
+
+@Composable
+private fun CoverArtworkPlaceholder(
+    seed: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 2f)
+        val lines = 3 + (kotlin.math.abs(seed) % 3)
+        for (i in 0 until lines) {
+            val offset = (i + 1f) / (lines + 1f)
+            drawArc(
+                color = color.copy(alpha = 0.55f),
+                startAngle = 200f + i * 18f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(w * (0.1f + offset * 0.2f), h * (0.1f + offset * 0.15f)),
+                size = Size(w * (0.8f - offset * 0.25f), h * (0.8f - offset * 0.25f)),
+                style = stroke,
+            )
+        }
+        drawLine(
+            color = color.copy(alpha = 0.25f),
+            start = Offset(0f, h * 0.78f),
+            end = Offset(w, h * 0.32f),
+            strokeWidth = 2f,
+        )
+    }
+}
+
+private fun formatTrackTime(ms: Long): String {
+    val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+    return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+}

@@ -113,33 +113,90 @@ object MonetColor {
         }
     }
 
+    fun createNeutralTheme(isDarkMode: Boolean): ColorScheme {
+        val bg = if (isDarkMode) {
+            androidx.compose.ui.graphics.Color(0xFF151517)
+        } else {
+            androidx.compose.ui.graphics.Color(0xFFF3F0E8)
+        }
+        val on = bg.getOnColor()
+        val accent = if (isDarkMode) {
+            androidx.compose.ui.graphics.Color(0xFF6E8F86)
+        } else {
+            androidx.compose.ui.graphics.Color(0xFF3F6D63)
+        }
+        val base = if (isDarkMode) darkColorScheme() else lightColorScheme()
+        return base.copy(
+            primary = accent,
+            onPrimary = accent.getOnColor(),
+            secondary = accent,
+            onSecondary = accent.getOnColor(),
+            tertiary = bg,
+            onTertiary = on,
+            background = bg,
+            onBackground = on,
+            surface = bg,
+            onSurface = on,
+            surfaceVariant = bg,
+            onSurfaceVariant = on,
+            surfaceContainer = bg,
+            surfaceContainerHigh = bg,
+            surfaceContainerHighest = bg,
+            surfaceContainerLow = bg,
+            surfaceContainerLowest = bg,
+            inverseSurface = on,
+            inverseOnSurface = bg,
+        )
+    }
+
+    private fun blend(base: androidx.compose.ui.graphics.Color, tint: androidx.compose.ui.graphics.Color, amount: Float): androidx.compose.ui.graphics.Color {
+        val t = amount.coerceIn(0f, 1f)
+        return androidx.compose.ui.graphics.Color(
+            red = base.red * (1f - t) + tint.red * t,
+            green = base.green * (1f - t) + tint.green * t,
+            blue = base.blue * (1f - t) + tint.blue * t,
+            alpha = 1f,
+        )
+    }
+
     fun createTheme(palette: Palette?, hash: Int, isDarkMode: Boolean): ColorScheme {
         val color = generateMonetColors(palette = palette, hash = hash, isDarkMode = isDarkMode)
-        val bgColor = color.primaryColor
-        val onColor = bgColor.getOnColor()
-        return if (isDarkMode) {
-            val textColor = onColor.copy(alpha = 0.85f)
-            darkColorScheme(
-                primary = bgColor,       // 这里的强调色也可以微调
-                onPrimary = textColor, // 确保播放图标清晰
-                surface = bgColor,       // 杂志页面背景
-                onSurface = textColor,         // 全局文字颜色
-                background = androidx.compose.ui.graphics.Color.Black,      // 整体背景
-                secondary = bgColor.copy(alpha = 0.5f), // 作为次要强调色
-                surfaceVariant = bgColor.copy(alpha = 0.1f), // 作为容器背景
-            )
+        val accent = color.secondaryColor
+        val paper = if (isDarkMode) {
+            androidx.compose.ui.graphics.Color(0xFF151517)
         } else {
-            val textColor = onColor.copy(alpha = 0.9f)
-            lightColorScheme(
-                primary = bgColor,       // 这里的强调色也可以微调
-                onPrimary = textColor, // 确保播放图标清晰
-                surface = bgColor,       // 杂志页面背景
-                onSurface = textColor,         // 全局文字颜色
-                background = androidx.compose.ui.graphics.Color.White,      // 整体背景
-                secondary = bgColor.copy(alpha = 0.5f), // 作为次要强调色
-                surfaceVariant = bgColor.copy(alpha = 0.1f), // 作为容器背景
-            )
+            androidx.compose.ui.graphics.Color(0xFFF4F1EA)
         }
+        val ink = if (isDarkMode) {
+            androidx.compose.ui.graphics.Color(0xFFECE9E2)
+        } else {
+            androidx.compose.ui.graphics.Color(0xFF1F1F1D)
+        }
+        val tinted = blend(paper, color.primaryColor, if (isDarkMode) 0.16f else 0.12f)
+        val container = blend(tinted, accent, 0.08f)
+        val strong = color.primaryColor
+        val base = if (isDarkMode) darkColorScheme() else lightColorScheme()
+        return base.copy(
+            primary = strong,
+            onPrimary = strong.getOnColor(),
+            secondary = accent,
+            onSecondary = accent.getOnColor(),
+            tertiary = container,
+            onTertiary = ink,
+            background = tinted,
+            onBackground = ink,
+            surface = tinted,
+            onSurface = ink,
+            surfaceVariant = container,
+            onSurfaceVariant = ink,
+            surfaceContainer = container,
+            surfaceContainerHigh = container,
+            surfaceContainerHighest = container,
+            surfaceContainerLow = tinted,
+            surfaceContainerLowest = tinted,
+            inverseSurface = ink,
+            inverseOnSurface = tinted,
+        )
     }
 
     class MonetPair(

@@ -1,0 +1,21 @@
+package com.lollipop.auditory.player.state
+
+import com.lollipop.auditory.library.PlayQueue
+import com.lollipop.auditory.library.Track
+
+data class PlayerState(
+    val queue: PlayQueue = PlayQueue("local/all", "Local"),
+    val currentIndex: Int = 0,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val playMode: PlayMode = PlayMode.SEQUENTIAL,
+    val gaplessOffloadEnabled: Boolean = true,
+    val offloadEnabled: Boolean = true,
+) {
+    val currentTrack: Track?
+        get() = queue.tracks.getOrNull(currentIndex)
+
+    val progress: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}

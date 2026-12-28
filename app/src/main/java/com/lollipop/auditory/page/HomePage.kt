@@ -1,9 +1,6 @@
 package com.lollipop.auditory.page
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,172 +10,186 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lollipop.auditory.audio.AudioServiceHelper
-import com.lollipop.auditory.audio.LocalAudioController
-import com.lollipop.auditory.data.AudioInfo
-import com.lollipop.auditory.model.LocalAudioViewModel
-import com.lollipop.auditory.router.DetailPane
-import com.lollipop.auditory.router.DetailPaneRouter
-import kotlinx.coroutines.launch
+import androidx.navigation.NavController
+import com.lollipop.auditory.library.LocalLibraryRegistry
+import com.lollipop.auditory.library.PlayQueue
+import com.lollipop.auditory.library.asTrack
+import com.lollipop.auditory.player.state.LocalPlayerController
+import com.lollipop.auditory.player.state.PlayerCommand
+import com.lollipop.auditory.player.state.PlayerStateRepository
+import com.lollipop.auditory.router.AppRoute
+import com.lollipop.auditory.state.AudioRepository
+import com.lollipop.auditory.ui.MagazineCardItem
+import com.lollipop.auditory.ui.MagazineCardRail
+import com.lollipop.auditory.ui.MagazineMasthead
+import com.lollipop.auditory.ui.MagazineSectionTitle
+import com.lollipop.auditory.ui.MagazineSongRow
+import com.lollipop.auditory.ui.magazineColumns
+import com.lollipop.auditory.ui.magazineGutter
 
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun HomePage(innerPadding: PaddingValues) {
-    val viewModel = LocalAudioViewModel.current // 获取ViewModel
-    val songs by viewModel.songs.collectAsStateWithLifecycle() // 获取歌曲列表
-    val layoutDirection = LocalLayoutDirection.current
-    val paddingStart = innerPadding.calculateStartPadding(layoutDirection)
-    val paddingEnd = innerPadding.calculateEndPadding(layoutDirection)
-    LazyColumn(
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            Spacer(modifier = Modifier.height(innerPadding.calculateTopPadding()))
-        }
-        item {
-            HomeHeader(paddingStart, paddingEnd)
-        }
-        item {
-            HomeToday(paddingStart, paddingEnd)
-        }
-        item {
-            HomeAlbum(paddingStart, paddingEnd)
-        }
-        item {
-            HomeArtists(paddingStart, paddingEnd)
-        }
-        items(songs, key = { it.id }) { song ->
-            HomeSongItem(song, paddingStart, paddingEnd)
-        }
-        item {
-            Spacer(modifier = Modifier.height(innerPadding.calculateBottomPadding()))
-        }
+fun HomePage(
+    innerPadding: PaddingValues,
+    navController: NavController,
+) {
+    val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
+    val controller = LocalPlayerController.current
+    val playerState by controller.state.collectAsStateWithLifecycle()
+    val registry = LocalLibraryRegistry.current
+    val localQueue = remember(songs) {
+        PlayQueue("local/all", "Local", tracks = songs.map { it.asTrack() })
     }
-}
+    val remoteLibraries = remember(registry) {
+        registry.all.filter { it.sourceId != "local" }
+    }
 
-/**
- * 首页的头部
- */
-@Composable
-private fun HomeHeader(paddingStart: Dp, paddingEnd: Dp) {
-    val router = DetailPaneRouter.current
-    val coroutineScope = rememberCoroutineScope()
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        HorizontalDivider(
-            modifier = Modifier.height(1.dp),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Row(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val gutter = magazineGutter(maxWidth)
+        val columns = magazineColumns(maxWidth)
+        val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+        LazyColumn(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = paddingStart, end = paddingEnd),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .padding(
+                    start = gutter + innerPadding.calculateStartPadding(layoutDirection),
+                    end = gutter + innerPadding.calculateEndPadding(layoutDirection),
+                ),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 24.dp,
+                bottom = innerPadding.calculateBottomPadding() + 32.dp,
+            ),
         ) {
-            Text(
-                text = stringResource(com.lollipop.auditory.R.string.home_title),
-                fontStyle = FontStyle.Italic,
-                fontWeight = FontWeight.Bold,
-                fontSize = 24.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        onClick = {
-                            coroutineScope.launch {
-                                router.navigateTo(DetailPane.Settings)
-                            }
-                        }
-                    )
-                    .rotate(90F),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-/**
- * 首页的今日推荐
- */
-@Composable
-private fun HomeToday(paddingStart: Dp, paddingEnd: Dp) {
-    // TODO
-}
-
-/**
- * 首页的专辑
- */
-@Composable
-private fun HomeAlbum(paddingStart: Dp, paddingEnd: Dp) {
-    // TODO
-}
-
-/**
- * 首页的歌手
- */
-@Composable
-private fun HomeArtists(paddingStart: Dp, paddingEnd: Dp) {
-    // TODO
-}
-
-@Composable
-private fun HomeSongItem(song: AudioInfo, paddingStart: Dp, paddingEnd: Dp) {
-    val controller = LocalAudioController.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = paddingStart, end = paddingEnd)
-            .padding(16.dp)
-            .background(Color(0x33FF0000), shape = MaterialTheme.shapes.large)
-            .clickable {
-                controller.option {
-                    it.setMediaItem(AudioServiceHelper.toMediaItem(song))
-                    it.prepare()
-                    it.play()
-                }
-//                        coroutineScope.launch {
-//                            navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, DetailPane.Empty)
-//                        }
+            item {
+                MagazineMasthead(
+                    title = "MUSIC FLIP",
+                    subtitle = "本地曲库 · ${songs.size} 首",
+                    onAction = { navController.navigate(AppRoute.SETTINGS) },
+                )
             }
-            .padding(16.dp)
-    ) {
-        Text(song.displayName, fontSize = 16.sp)
-        Text(song.artist, fontSize = 12.sp)
-        Text(song.album, fontSize = 12.sp)
+
+            remoteLibraries.forEach { library ->
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    MagazineSectionTitle(title = library.label)
+                }
+                item {
+                    val previewTracks = localQueue.tracks.take(12)
+                    MagazineCardRail(
+                        items = previewTracks.map { track ->
+                            MagazineCardItem(
+                                key = "remote-${library.sourceId}-${track.id}",
+                                title = track.displayName,
+                                subtitle = track.artist,
+                                seed = track.colorHash,
+                                track = track,
+                            )
+                        },
+                        onClick = { card ->
+                            val index = localQueue.tracks.indexOfFirst { it.id == card.track?.id }
+                            if (index >= 0) {
+                                controller.send(PlayerCommand.Play(localQueue, index))
+                            }
+                        },
+                    )
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                MagazineSectionTitle(title = "专辑")
+            }
+            item {
+                val albums = songs.groupBy { it.albumId }
+                    .map { (id, list) ->
+                        AlbumEntry(id, list.firstOrNull()?.album.orEmpty(), list.firstOrNull()?.artist.orEmpty())
+                    }
+                    .filter { it.title.isNotBlank() }
+                MagazineCardRail(
+                    items = albums.map { album ->
+                        MagazineCardItem(
+                            key = "album-${album.id}",
+                            title = album.title,
+                            subtitle = album.artist,
+                            seed = album.id.hashCode(),
+                            track = localQueue.tracks.firstOrNull { it.artworkKey == "local://album/${album.id}" },
+                        )
+                    },
+                    onClick = { card ->
+                        val albumId = card.key.removePrefix("album-").toLongOrNull()
+                        if (albumId != null) {
+                            navController.navigate(AppRoute.album(albumId))
+                        }
+                    },
+                )
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                MagazineSectionTitle(title = "歌手")
+            }
+            item {
+                val artists = songs.groupBy { it.artistId }
+                    .map { (id, list) -> ArtistEntry(id, list.firstOrNull()?.artist.orEmpty()) }
+                    .filter { it.name.isNotBlank() }
+                MagazineCardRail(
+                    items = artists.map { artist ->
+                        MagazineCardItem(
+                            key = "artist-${artist.id}",
+                            title = artist.name,
+                            seed = artist.id.hashCode(),
+                            track = localQueue.tracks.firstOrNull { it.artist == artist.name },
+                        )
+                    },
+                    onClick = { card ->
+                        val artistId = card.key.removePrefix("artist-").toLongOrNull()
+                        if (artistId != null) {
+                            navController.navigate(AppRoute.artist(artistId))
+                        }
+                    },
+                )
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                MagazineSectionTitle(
+                    title = "歌曲",
+                    actionLabel = "全部",
+                    onAction = { navController.navigate(AppRoute.SONGS) },
+                )
+            }
+
+            val chunked = localQueue.tracks.chunked(columns)
+            items(chunked, key = { chunk -> chunk.first().id }) { chunk ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    chunk.forEach { track ->
+                        MagazineSongRow(
+                            track = track,
+                            isCurrent = track.id == playerState.currentTrack?.id,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val index = localQueue.tracks.indexOfFirst { it.id == track.id }
+                                if (index >= 0) {
+                                    controller.send(PlayerCommand.Play(localQueue, index))
+                                }
+                            },
+                        )
+                    }
+                    repeat(columns - chunk.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
     }
 }
+
+private data class AlbumEntry(val id: Long, val title: String, val artist: String)
+private data class ArtistEntry(val id: Long, val name: String)

@@ -3,6 +3,7 @@ package com.lollipop.auditory.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,22 +19,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,13 +46,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lollipop.auditory.data.CoverRepository
 import com.lollipop.auditory.library.Track
-import com.lollipop.auditory.player.ui.CoverMaskKind
-import com.lollipop.auditory.player.ui.toShape
+import com.lollipop.auditory.ui.MonetColor.getOnColor
 
 fun magazineColumns(maxWidth: Dp): Int = when {
     maxWidth >= 840.dp -> 3
     maxWidth >= 600.dp -> 2
     else -> 1
+}
+
+fun metroSongColumns(maxWidth: Dp): Int = when {
+    maxWidth >= 840.dp -> 4
+    maxWidth >= 600.dp -> 3
+    else -> 2
 }
 
 fun magazineGutter(maxWidth: Dp): Dp = when {
@@ -171,128 +181,182 @@ fun MagazineCardRail(
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items, key = { it.key }) { item ->
-            MagazineCard(
-                title = item.title,
-                subtitle = item.subtitle,
-                seed = item.seed,
-                track = item.track,
-                onClick = { onClick(item) },
-            )
+            TextCoverCard(item = item, onClick = { onClick(item) })
         }
     }
 }
 
+/**
+ * 文字封面卡片：背景色 -> 封面图（压暗）-> 右上角大标题 -> 左下角小副标题
+ */
 @Composable
-private fun MagazineCard(
-    title: String,
-    subtitle: String,
-    seed: Int,
-    track: Track?,
+private fun TextCoverCard(
+    item: MagazineCardItem,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cover by if (track != null) {
-        CoverRepository.cover(context, track).collectAsStateWithLifecycle(initialValue = null)
+    val cover by if (item.track != null) {
+        CoverRepository.cover(context, item.track).collectAsStateWithLifecycle(initialValue = null)
     } else {
-        androidx.compose.runtime.remember { mutableStateOf<Bitmap?>(null) }
+        remember { mutableStateOf<Bitmap?>(null) }
     }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val colors = MonetColor.generateMonetColors(null, seed, isDark)
-    Column(
+    val colors = MonetColor.generateMonetColors(null, item.seed, isDark)
+    val bgColor = colors.primaryColor
+    val hasCover = cover != null
+    val contentColor = if (hasCover) (if (isDark) Color(0xFFD2CEC6) else Color(0xFFF6F3EC)) else bgColor.getOnColor()
+
+    Box(
         modifier = Modifier
-            .width(132.dp)
+            .width(156.dp)
+            .aspectRatio(1f)
+            .shadow(elevation = 2.dp, shape = RectangleShape, clip = false)
+            .background(bgColor)
             .clickable(onClick = onClick),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(CoverMaskKind.ROUNDED.toShape())
-                .background(colors.primaryColor),
-        ) {
-            cover?.let {
-                Image(
-                    bitmap = it.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+        cover?.let { bitmap ->
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // 仅做轻度压暗，并在上下文字区域叠加渐变遮罩，保留封面中间画面
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (isDark) 0.16f else 0.12f)),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.52f),
+                            0.46f to Color.Transparent,
+                            0.62f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.58f),
+                        )
+                    ),
+            )
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        // 右上角大标题
         Text(
-            text = title.ifBlank { "未命名" },
+            text = item.title.ifBlank { "未命名" },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp),
             fontFamily = NotoVariableFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            fontSize = 22.sp,
+            lineHeight = 21.sp,
+            letterSpacing = (-0.03).sp,
+            color = contentColor,
+            textAlign = TextAlign.End,
+            maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
-        if (subtitle.isNotBlank()) {
+        // 左下角副标题
+        if (item.subtitle.isNotBlank()) {
             Text(
-                text = subtitle,
+                text = item.subtitle,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp),
+                fontFamily = NotoVariableFontFamily,
+                fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                lineHeight = 14.sp,
+                letterSpacing = (-0.01).sp,
+                color = contentColor,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
+/**
+ * Windows 8 风格的大字歌曲卡片：无封面时为歌曲专属色块，有封面时以封面铺底并压暗
+ */
 @Composable
-fun MagazineSongRow(
+fun MetroSongTile(
     track: Track,
     isCurrent: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Row(
+    val context = LocalContext.current
+    val cover by CoverRepository.cover(context, track).collectAsStateWithLifecycle(initialValue = null)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val colors = MonetColor.generateMonetColors(null, track.colorHash, isDark)
+    val bgColor = colors.primaryColor
+    val hasCover = cover != null
+    val contentColor = if (hasCover) (if (isDark) Color(0xFFD2CEC6) else Color(0xFFF6F3EC)) else bgColor.getOnColor()
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .aspectRatio(1f)
+            .background(bgColor)
+            .then(
+                if (isCurrent) {
+                    Modifier.border(2.dp, contentColor, RectangleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick),
     ) {
-        val context = LocalContext.current
-        val cover by CoverRepository.cover(context, track).collectAsStateWithLifecycle(initialValue = null)
-        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-        val colors = MonetColor.generateMonetColors(null, track.colorHash, isDark)
-        Box(
-            modifier = Modifier
-                .width(40.dp)
-                .height(40.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(colors.primaryColor),
-        ) {
-            cover?.let {
-                Image(
-                    bitmap = it.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+        cover?.let { bitmap ->
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (isDark) 0.10f else 0.06f)),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.44f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.68f),
+                        )
+                    ),
+            )
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp),
+        ) {
             Text(
                 text = track.displayName,
                 fontFamily = NotoVariableFontFamily,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                fontWeight = FontWeight.Bold,
+                fontSize = 21.sp,
+                lineHeight = 22.sp,
+                letterSpacing = (-0.03).sp,
+                color = contentColor,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · "),
+                fontFamily = NotoVariableFontFamily,
+                fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                lineHeight = 14.sp,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -93,8 +93,17 @@ fun MagazineSongPage(
     val palette = remember(track.colorHash, isDark) {
         MonetColor.generateMonetColors(null, track.colorHash, isDark)
     }
-    val secondary = palette.secondaryColor
-    val onColor = palette.primaryColor.getOnColor()
+    val secondary = if (isDark) {
+        androidx.compose.ui.graphics.lerp(palette.secondaryColor, Color.Black, 0.30f)
+    } else {
+        palette.secondaryColor
+    }
+    val pageStart = if (isDark) {
+        androidx.compose.ui.graphics.lerp(palette.primaryColor, Color.Black, 0.30f)
+    } else {
+        palette.primaryColor
+    }
+    val onColor = if (isDark) Color(0xFFC6C2BA) else palette.primaryColor.getOnColor()
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
     val statusTop = safeInsets.calculateTopPadding()
     val navigationBottom = safeInsets.calculateBottomPadding()
@@ -105,7 +114,7 @@ fun MagazineSongPage(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        palette.primaryColor,
+                        pageStart,
                         secondary,
                     ),
                 ),

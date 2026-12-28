@@ -31,8 +31,9 @@ import com.lollipop.auditory.ui.MagazineCardItem
 import com.lollipop.auditory.ui.MagazineCardRail
 import com.lollipop.auditory.ui.MagazineMasthead
 import com.lollipop.auditory.ui.MagazineSectionTitle
-import com.lollipop.auditory.ui.MagazineSongRow
+import com.lollipop.auditory.ui.MetroSongTile
 import com.lollipop.auditory.ui.magazineColumns
+import com.lollipop.auditory.ui.metroSongColumns
 import com.lollipop.auditory.ui.magazineGutter
 
 @Composable
@@ -53,7 +54,7 @@ fun HomePage(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val gutter = magazineGutter(maxWidth)
-        val columns = magazineColumns(maxWidth)
+        val songColumns = metroSongColumns(maxWidth)
         val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         LazyColumn(
             modifier = Modifier
@@ -166,11 +167,16 @@ fun HomePage(
                 )
             }
 
-            val chunked = localQueue.tracks.chunked(columns)
+            val chunked = localQueue.tracks.chunked(songColumns)
             items(chunked, key = { chunk -> chunk.first().id }) { chunk ->
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                ) {
                     chunk.forEach { track ->
-                        MagazineSongRow(
+                        MetroSongTile(
                             track = track,
                             isCurrent = track.id == playerState.currentTrack?.id,
                             modifier = Modifier.weight(1f),
@@ -182,7 +188,7 @@ fun HomePage(
                             },
                         )
                     }
-                    repeat(columns - chunk.size) {
+                    repeat(songColumns - chunk.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }

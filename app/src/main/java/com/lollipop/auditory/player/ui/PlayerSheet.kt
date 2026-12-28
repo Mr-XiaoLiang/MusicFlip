@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,8 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -109,7 +114,6 @@ fun PlayerSheet(
     }
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
     val navigationBottom = safeInsets.calculateBottomPadding()
-    val statusTop = safeInsets.calculateTopPadding()
     val miniBarHeight = 64.dp + navigationBottom
     val queueHeightFraction = 2f / 3f
 
@@ -148,7 +152,7 @@ fun PlayerSheet(
         content(
             PaddingValues(
                 start = safeInsets.calculateStartPadding(layoutDirection),
-                top = statusTop,
+                top = 0.dp,
                 end = safeInsets.calculateEndPadding(layoutDirection),
                 bottom = miniBarHeight,
             )
@@ -172,6 +176,19 @@ fun PlayerSheet(
                 .anchoredDraggable(sheetState, Orientation.Vertical),
         )
 
+        QueuePanel(
+            height = queueHeight,
+            state = playerState,
+            controller = controller,
+            sheetState = sheetState,
+            scope = scope,
+            navigationBottom = navigationBottom,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset {
+                    IntOffset(0, (sheetOffset() + miniBarPx + screenHeightPx).roundToInt())
+                },
+        )
         FullPlayerPage(
             height = screenHeight,
             width = screenWidth,
@@ -190,19 +207,6 @@ fun PlayerSheet(
                 .anchoredDraggable(sheetState, Orientation.Vertical),
         )
 
-        QueuePanel(
-            height = queueHeight,
-            state = playerState,
-            controller = controller,
-            sheetState = sheetState,
-            scope = scope,
-            navigationBottom = navigationBottom,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset {
-                    IntOffset(0, (sheetOffset() + miniBarPx + screenHeightPx).roundToInt())
-                },
-        )
     }
 }
 
@@ -215,17 +219,35 @@ private fun SyncedTrackPager(
 ) {
     val pagerState = rememberPagerState(pageCount = { state.queue.tracks.size.coerceAtLeast(1) })
     val targetIndex = state.currentIndex.coerceIn(0, state.queue.tracks.lastIndex.coerceAtLeast(0))
-    LaunchedEffect(targetIndex, state.queue.id) {
+    var expectedTarget by remember { mutableStateOf<Int?>(null) }
+    var lastSettledPage by remember { mutableIntStateOf(pagerState.settledPage) }
+
+    // 播放服务索引变化时，把 Pager 动画到目标页（记录目标页，避免被误判为用户翻页）
+    LaunchedEffect(targetIndex, state.queue.id, state.queue.tracks.size) {
+        if (state.queue.tracks.isEmpty()) return@LaunchedEffect
         if (pagerState.currentPage != targetIndex && !pagerState.isScrollInProgress) {
+            expectedTarget = targetIndex
             pagerState.animateScrollToPage(targetIndex)
         }
     }
+
+    // 只有用户主动滑动到新页时才向服务发送切歌命令
     LaunchedEffect(pagerState.settledPage) {
         val settled = pagerState.settledPage
+        if (settled == lastSettledPage) return@LaunchedEffect
+        lastSettledPage = settled
+        val expected = expectedTarget
+        if (expected != null) {
+            if (settled == expected) {
+                expectedTarget = null
+            }
+            return@LaunchedEffect
+        }
         if (state.queue.tracks.isNotEmpty() && settled != state.currentIndex) {
             controller.send(PlayerCommand.PlayIndex(settled))
         }
     }
+
     HorizontalPager(state = pagerState, modifier = modifier) { page ->
         state.queue.tracks.getOrNull(page)?.let { pageContent(it) }
     }
@@ -243,6 +265,7 @@ private fun MiniPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
+            .shadow(elevation = 4.dp, shape = RectangleShape, clip = false)
             .background(MaterialTheme.colorScheme.primary),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -293,29 +316,74 @@ private fun MiniPlayerBar(
 }
 
 @Composable
+private fun playButtonBackground(): androidx.compose.ui.graphics.Color {
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.5f
+    return if (isDark) {
+        androidx.compose.ui.graphics.lerp(scheme.background, scheme.onBackground, 0.72f)
+    } else {
+        scheme.onBackground
+    }
+}
+
+@Composable
 private fun MiniPlayButton(
     isPlaying: Boolean,
     onClick: () -> Unit,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val iconColor = MaterialTheme.colorScheme.primary
+    val bgColor = playButtonBackground()
     Box(
         modifier = modifier
-            .width(72.dp)
-            .background(MaterialTheme.colorScheme.onPrimary)
+            .width(68.dp)
+            .background(bgColor)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.foundation.Image(
-            painter = painterResource(
-                if (isPlaying) R.drawable.pause_24 else R.drawable.play_arrow_24
-            ),
-            contentDescription = null,
+        Box(
             modifier = Modifier
                 .padding(bottom = bottomInset)
-                .size(24.dp),
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
-        )
+                .padding(horizontal = 12.dp)
+                .size(38.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.matchParentSize()) {
+                val horizontalArm = 12.dp.toPx()
+                val verticalArm = 7.dp.toPx()
+                val strokeWidth = 1.2.dp.toPx()
+                val w = size.width
+                val h = size.height
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    // 左上角「：横向更长，转角为连续折线
+                    moveTo(0f, verticalArm)
+                    lineTo(0f, 0f)
+                    lineTo(horizontalArm, 0f)
+                    // 右下角」：横向更长，转角为连续折线
+                    moveTo(w - horizontalArm, h)
+                    lineTo(w, h)
+                    lineTo(w, h - verticalArm)
+                }
+                drawPath(
+                    path = path,
+                    color = iconColor,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = strokeWidth,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Miter,
+                    ),
+                )
+            }
+            androidx.compose.foundation.Image(
+                painter = painterResource(
+                    if (isPlaying) R.drawable.pause_24 else R.drawable.play_arrow_24
+                ),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                colorFilter = ColorFilter.tint(iconColor),
+            )
+        }
     }
 }
 
@@ -334,6 +402,7 @@ private fun FullPlayerPage(
         modifier = modifier
             .fillMaxWidth()
             .requiredHeight(height)
+            .shadow(elevation = 4.dp, shape = RectangleShape, clip = false)
             .background(MaterialTheme.colorScheme.background),
     ) {
         if (state.queue.tracks.isEmpty()) {
@@ -406,6 +475,7 @@ private fun QueuePanel(
         modifier = modifier
             .fillMaxWidth()
             .requiredHeight(height)
+            .shadow(elevation = 2.dp, shape = RectangleShape, clip = false)
             .background(MaterialTheme.colorScheme.background)
             .nestedScroll(connection),
         contentPadding = PaddingValues(
@@ -522,8 +592,9 @@ private fun PlayPauseButton(
     Box(
         modifier = modifier
             .size(68.dp)
+            .shadow(elevation = 8.dp, shape = CircleShape, clip = false)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.onSurface)
+            .background(playButtonBackground())
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

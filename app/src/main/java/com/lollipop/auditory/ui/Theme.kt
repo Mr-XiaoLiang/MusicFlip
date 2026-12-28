@@ -68,14 +68,15 @@ fun MediaFlowTheme(
 
     // 给核心颜色增加动画平滑效果
     val animatedPrimary by animateColorAsState(rawScheme.primary, tween(800))
+    val animatedOnPrimary by animateColorAsState(rawScheme.onPrimary, tween(800))
     val animatedSurface by animateColorAsState(rawScheme.surface, tween(800))
     val animatedOnSurface by animateColorAsState(rawScheme.onSurface, tween(800))
 
     val animatedColorScheme = rawScheme.copy(
         primary = animatedPrimary,
-        onPrimary = animatedOnSurface,
+        onPrimary = animatedOnPrimary,
         secondary = animatedPrimary,
-        onSecondary = animatedOnSurface,
+        onSecondary = animatedOnPrimary,
         tertiary = animatedSurface,
         onTertiary = animatedOnSurface,
         background = animatedSurface,

@@ -35,9 +35,9 @@ import com.lollipop.auditory.player.ui.CoverMaskStyle
 import com.lollipop.auditory.router.AppRoute
 import com.lollipop.auditory.state.AudioRepository
 import com.lollipop.auditory.ui.MagazineMasthead
-import com.lollipop.auditory.ui.MagazineSongRow
+import com.lollipop.auditory.ui.MetroSongTile
 import com.lollipop.auditory.ui.NotoVariableFontFamily
-import com.lollipop.auditory.ui.magazineColumns
+import com.lollipop.auditory.ui.metroSongColumns
 import com.lollipop.auditory.ui.magazineGutter
 
 @Composable
@@ -52,7 +52,7 @@ private fun TrackListColumn(
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val gutter = magazineGutter(maxWidth)
-        val columns = magazineColumns(maxWidth)
+        val songColumns = metroSongColumns(maxWidth)
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -76,11 +76,16 @@ private fun TrackListColumn(
                     onBack = { navController.popBackStack() },
                 )
             }
-            val chunks = queue.tracks.chunked(columns)
+            val chunks = queue.tracks.chunked(songColumns)
             items(chunks, key = { chunk -> chunk.first().id }) { chunk ->
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                ) {
                     chunk.forEach { track ->
-                        MagazineSongRow(
+                        MetroSongTile(
                             track = track,
                             isCurrent = track.id == currentTrackId,
                             modifier = Modifier.weight(1f),
@@ -92,7 +97,7 @@ private fun TrackListColumn(
                             },
                         )
                     }
-                    repeat(columns - chunk.size) {
+                    repeat(songColumns - chunk.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }

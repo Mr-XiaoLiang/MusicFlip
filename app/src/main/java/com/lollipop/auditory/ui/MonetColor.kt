@@ -109,19 +109,23 @@ object MonetColor {
         return if (luminance > 0.5) {
             androidx.compose.ui.graphics.Color(0xFF2D2D2D) // 浅色背景用深灰（纸张感）
         } else {
-            androidx.compose.ui.graphics.Color(0xFFF5F5F0) // 深色背景用浅米色（防刺眼）
+            androidx.compose.ui.graphics.Color(0xFFC6C2BA) // 深色背景用柔和浅灰（压暗防刺眼）
         }
     }
 
     fun createNeutralTheme(isDarkMode: Boolean): ColorScheme {
         val bg = if (isDarkMode) {
-            androidx.compose.ui.graphics.Color(0xFF151517)
+            androidx.compose.ui.graphics.Color.Black
         } else {
             androidx.compose.ui.graphics.Color(0xFFF3F0E8)
         }
-        val on = bg.getOnColor()
+        val on = if (isDarkMode) {
+            androidx.compose.ui.graphics.Color(0xFFC6C2BA)
+        } else {
+            bg.getOnColor()
+        }
         val accent = if (isDarkMode) {
-            androidx.compose.ui.graphics.Color(0xFF6E8F86)
+            androidx.compose.ui.graphics.Color(0xFF4E6A63)
         } else {
             androidx.compose.ui.graphics.Color(0xFF3F6D63)
         }
@@ -161,20 +165,28 @@ object MonetColor {
 
     fun createTheme(palette: Palette?, hash: Int, isDarkMode: Boolean): ColorScheme {
         val color = generateMonetColors(palette = palette, hash = hash, isDarkMode = isDarkMode)
-        val accent = color.secondaryColor
+        val accent = if (isDarkMode) {
+            blend(color.secondaryColor, androidx.compose.ui.graphics.Color.Black, 0.30f)
+        } else {
+            color.secondaryColor
+        }
         val paper = if (isDarkMode) {
-            androidx.compose.ui.graphics.Color(0xFF151517)
+            androidx.compose.ui.graphics.Color.Black
         } else {
             androidx.compose.ui.graphics.Color(0xFFF4F1EA)
         }
         val ink = if (isDarkMode) {
-            androidx.compose.ui.graphics.Color(0xFFECE9E2)
+            androidx.compose.ui.graphics.Color(0xFFC6C2BA)
         } else {
             androidx.compose.ui.graphics.Color(0xFF1F1F1D)
         }
-        val tinted = blend(paper, color.primaryColor, if (isDarkMode) 0.16f else 0.12f)
-        val container = blend(tinted, accent, 0.08f)
-        val strong = color.primaryColor
+        val tinted = if (isDarkMode) paper else blend(paper, color.primaryColor, 0.12f)
+        val container = blend(tinted, color.primaryColor, if (isDarkMode) 0.10f else 0.08f)
+        val strong = if (isDarkMode) {
+            blend(color.primaryColor, androidx.compose.ui.graphics.Color.Black, 0.30f)
+        } else {
+            color.primaryColor
+        }
         val base = if (isDarkMode) darkColorScheme() else lightColorScheme()
         return base.copy(
             primary = strong,

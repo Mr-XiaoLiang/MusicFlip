@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
@@ -14,8 +16,8 @@ enum class CoverMaskKind {
     ARCH,
     DIAGONAL,
     ROUNDED,
-    ELLIPSE,
-    OVERLAP,
+    CUT_CORNER,
+    LEAF,
     NONE,
 }
 
@@ -25,8 +27,8 @@ enum class CoverMaskStyle {
     ARCH,
     DIAGONAL,
     ROUNDED,
-    ELLIPSE,
-    OVERLAP,
+    CUT_CORNER,
+    LEAF,
     NONE,
 }
 
@@ -80,54 +82,65 @@ fun CoverMaskKind.toShape(): Shape = when (this) {
     CoverMaskKind.CIRCLE -> CircleShape
     CoverMaskKind.ARCH -> GenericShape { size, _ -> archPath(size) }
     CoverMaskKind.DIAGONAL -> GenericShape { size, _ -> diagonalPath(size) }
-    CoverMaskKind.ROUNDED -> RoundedCornerShape(16.dp)
-    CoverMaskKind.ELLIPSE -> GenericShape { size, _ -> ellipsePath(size) }
-    CoverMaskKind.OVERLAP -> GenericShape { size, _ -> overlapPath(size) }
-    CoverMaskKind.NONE -> RoundedCornerShape(4.dp)
+    CoverMaskKind.ROUNDED -> RoundedCornerShape(14.dp)
+    CoverMaskKind.CUT_CORNER -> GenericShape { size, _ -> cutCornerPath(size) }
+    CoverMaskKind.LEAF -> GenericShape { size, _ -> leafPath(size) }
+    CoverMaskKind.NONE -> GenericShape { size, _ -> addRect(Rect(0f, 0f, size.width, size.height)) }
 }
 
-private fun androidx.compose.ui.graphics.Path.archPath(size: Size) {
-    val r = size.width / 2f
-    moveTo(0f, size.height)
+/** 拱门：上方半圆 + 下方矩形 */
+private fun Path.archPath(size: Size) {
+    val w = size.width
+    val h = size.height
+    val r = w / 2f
+    moveTo(0f, h)
     lineTo(0f, r)
     arcTo(
-        rect = androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.width),
+        rect = Rect(0f, 0f, w, w),
         startAngleDegrees = 180f,
         sweepAngleDegrees = 180f,
         forceMoveTo = false,
     )
-    lineTo(size.width, size.height)
+    lineTo(w, h)
     close()
 }
 
-private fun androidx.compose.ui.graphics.Path.diagonalPath(size: Size) {
-    val inset = size.width * 0.18f
+/** 斜切平行四边形 */
+private fun Path.diagonalPath(size: Size) {
+    val w = size.width
+    val h = size.height
+    val inset = w * 0.16f
     moveTo(inset, 0f)
-    lineTo(size.width, 0f)
-    lineTo(size.width - inset, size.height)
-    lineTo(0f, size.height)
+    lineTo(w, 0f)
+    lineTo(w - inset, h)
+    lineTo(0f, h)
     close()
 }
 
-private fun androidx.compose.ui.graphics.Path.ellipsePath(size: Size) {
-    addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+/** 页面折角：右上角斜切 */
+private fun Path.cutCornerPath(size: Size) {
+    val w = size.width
+    val h = size.height
+    val cut = w * 0.26f
+    moveTo(0f, 0f)
+    lineTo(w - cut, 0f)
+    lineTo(w, cut)
+    lineTo(w, h)
+    lineTo(0f, h)
+    close()
 }
 
-private fun androidx.compose.ui.graphics.Path.overlapPath(size: Size) {
-    val r = size.width * 0.42f
-    moveTo(0f, size.height)
-    lineTo(0f, size.height * 0.42f)
-    arcTo(
-        rect = androidx.compose.ui.geometry.Rect(
-            size.width * 0.08f,
-            size.height * 0.04f,
-            size.width * 0.08f + r * 2f,
-            size.height * 0.04f + r * 2f,
-        ),
-        startAngleDegrees = 180f,
-        sweepAngleDegrees = 180f,
-        forceMoveTo = false,
-    )
-    lineTo(size.width, size.height)
+/** 叶形：左上与右下为圆角，其余为直角 */
+private fun Path.leafPath(size: Size) {
+    val w = size.width
+    val h = size.height
+    val r = minOf(w, h) * 0.34f
+    moveTo(r, 0f)
+    lineTo(w, 0f)
+    lineTo(w, h - r)
+    quadraticTo(w, h, w - r, h)
+    lineTo(0f, h)
+    lineTo(0f, r)
+    quadraticTo(0f, 0f, r, 0f)
     close()
 }

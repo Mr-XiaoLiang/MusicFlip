@@ -15,6 +15,8 @@ import androidx.navigation.navArgument
 import com.lollipop.auditory.page.detail.AboutDetail
 import com.lollipop.auditory.page.detail.AlbumDetail
 import com.lollipop.auditory.page.detail.ArtistsDetail
+import com.lollipop.auditory.page.detail.PlaylistDetail
+import com.lollipop.auditory.page.detail.PlaylistsDetail
 import com.lollipop.auditory.page.detail.SettingsDetail
 import com.lollipop.auditory.page.detail.SongsDetail
 import com.lollipop.auditory.router.AppRoute
@@ -82,6 +84,24 @@ fun MusicFlipNavHost(
         composable(AppRoute.ABOUT) {
             PaperPage {
                 AboutDetail(innerPadding = innerPadding, navController = navController)
+            }
+        }
+        composable(AppRoute.PLAYLISTS) {
+            PaperPage {
+                PlaylistsDetail(innerPadding = innerPadding, navController = navController)
+            }
+        }
+        composable(
+            route = AppRoute.PLAYLIST,
+            arguments = listOf(navArgument(AppRoute.ARG_PLAYLIST_ID) { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val playlistId = backStackEntry.arguments?.getString(AppRoute.ARG_PLAYLIST_ID).orEmpty()
+            PaperPage {
+                PlaylistDetail(
+                    innerPadding = innerPadding,
+                    navController = navController,
+                    playlistId = playlistId,
+                )
             }
         }
     }

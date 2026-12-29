@@ -5,15 +5,11 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.HandlerThread
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -23,20 +19,29 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.lollipop.auditory.R
-import com.lollipop.auditory.data.CoverRepository
+import com.lollipop.auditory.data.store.SettingsStore
+import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.PlayQueue
+import com.lollipop.auditory.library.PlaylistEditing
 import com.lollipop.auditory.library.Track
+import com.lollipop.auditory.library.TrackCodec
+import com.lollipop.auditory.output.AudioOutput
+import com.lollipop.auditory.output.AudioOutputListener
+import com.lollipop.auditory.output.AudioOutputState
+import com.lollipop.auditory.output.OutputRouteKind
+import com.lollipop.auditory.output.OutputRouter
+import com.lollipop.auditory.player.state.EnqueuePosition
 import com.lollipop.auditory.player.state.PlayMode
 import com.lollipop.auditory.player.state.PlayerCommands
+import com.lollipop.auditory.player.state.QueueEditing
 import com.lollipop.auditory.player.state.PlayerState
 import com.lollipop.auditory.player.state.PlayerStateRepository
-import com.lollipop.common.tools.LLog.Companion.registerLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 class AudioService : MediaSessionService() {
@@ -48,112 +53,49 @@ class AudioService : MediaSessionService() {
         const val EMPTY_NOTIFICATION_ID = 233
     }
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mediaSession: MediaSession? = null
-    private var player: ExoPlayer? = null
-    private var playbackThread: HandlerThread? = null
+    private var output: AudioOutput? = null
+    private val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var queueMeta = PlayQueue("local/all", "Local")
-    private var originalItems: List<MediaItem> = emptyList()
+    private var originalTracks: List<Track> = emptyList()
     private var playMode: PlayMode = PlayMode.SEQUENTIAL
     private var gaplessOffloadEnabled: Boolean = true
     private var offloadEnabled: Boolean = true
 
-    private val audioEventObserver = AudioEventObserver(::requestCurrentPosition).apply {
-        updateInterval = 500L
-        add(object : AudioListener {
-            override fun onAudioProgress(position: Long) {
-                publishState(position)
-            }
-
-            override fun onPlay() {
-                updateForegroundNotification()
-                publishState()
-            }
-
-            override fun onPause() {
-                publishState()
-            }
-        })
-    }
-
-    private val log = registerLog()
-
     override fun onCreate() {
         super.onCreate()
-        createPlayer()
+        createOutput()
         createNotificationChannel()
         PlayerStateRepository.onCatalogUpdated = { publishState() }
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun requestCurrentPosition(): Long {
-        return try {
-            val p = player ?: return 0L
-            if (p.isReleased) return 0L
-            if (p.availableCommands.contains(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)) {
-                p.currentPosition
-            } else {
-                0L
-            }
-        } catch (e: Throwable) {
-            log.e("fetchCurrentProgress", e)
-            0L
+        preloadScope.launch {
+            val preferences = AppContainer.get().settings.preferences.first()
+            offloadEnabled = preferences[SettingsStore.Keys.OFFLOAD_ENABLED]
+                ?: SettingsStore.Defaults.OFFLOAD_ENABLED
+            gaplessOffloadEnabled = preferences[SettingsStore.Keys.GAPLESS_OFFLOAD_ENABLED]
+                ?: SettingsStore.Defaults.GAPLESS_OFFLOAD_ENABLED
+            output?.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
+            publishState()
         }
     }
 
     @OptIn(UnstableApi::class)
-    private fun createPlayer() {
-        val thread = HandlerThread("MusicFlipPlayback").apply { start() }
-        playbackThread = thread
-        val exoPlayer = ExoPlayer.Builder(this)
-            .setPlaybackLooper(thread.looper)
-            .build()
-        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-            .buildUpon()
-            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-            .build()
-        exoPlayer.addListener(audioEventObserver.playerListener)
-        exoPlayer.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                attachArtwork(exoPlayer, exoPlayer.currentMediaItemIndex)
+    private fun createOutput() {
+        val out = OutputRouter.create(applicationContext, OutputRouteKind.STANDARD)
+        out.addListener(object : AudioOutputListener {
+            override fun onStateChanged(state: AudioOutputState) {
                 publishState()
             }
 
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                publishState()
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                publishState()
-            }
-
-            override fun onRepeatModeChanged(repeatMode: Int) {
-                publishState()
+            override fun onProgressChanged(positionMs: Long) {
+                publishState(positionMs)
             }
         })
-        applyOffloadPreferences(exoPlayer)
-        player = exoPlayer
-        mediaSession = MediaSession.Builder(this, exoPlayer)
+        output = out
+        mediaSession = MediaSession.Builder(this, out.sessionPlayer ?: error("Standard output must expose a local player"))
             .setCallback(SessionCallback())
             .build()
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun applyOffloadPreferences(exoPlayer: ExoPlayer) {
-        val mode = if (offloadEnabled) {
-            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
-        } else {
-            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
-        }
-        val preferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
-            .setAudioOffloadMode(mode)
-            .setIsGaplessSupportRequired(gaplessOffloadEnabled)
-            .build()
-        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-            .buildUpon()
-            .setAudioOffloadPreferences(preferences)
-            .build()
+        out.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
     }
 
     @OptIn(UnstableApi::class)
@@ -225,194 +167,176 @@ class AudioService : MediaSessionService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
             command: SessionCommand,
-            args: android.os.Bundle,
+            args: Bundle,
         ): ListenableFuture<SessionResult> {
             handleCustomCommand(command, args)
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
     }
 
-    @OptIn(UnstableApi::class)
-    private fun handleCustomCommand(command: SessionCommand, args: android.os.Bundle) {
-        val p = player ?: return
+    private fun handleCustomCommand(command: SessionCommand, args: Bundle) {
+        val out = output ?: return
         when (command.customAction) {
             PlayerCommands.SET_QUEUE.customAction -> {
+                val tracks = TrackCodec.decode(args.getString(PlayerCommands.ARG_QUEUE_TRACKS).orEmpty())
                 queueMeta = PlayQueue(
                     id = args.getString(PlayerCommands.ARG_QUEUE_ID).orEmpty(),
                     title = args.getString(PlayerCommands.ARG_QUEUE_TITLE).orEmpty(),
                     subtitle = args.getString(PlayerCommands.ARG_QUEUE_SUBTITLE).orEmpty(),
-                    tracks = buildList {
-                        repeat(p.mediaItemCount) { addAll(listOfNotNull(resolveTrack(p.getMediaItemAt(it).mediaId))) }
-                    },
+                    tracks = tracks,
                 )
-                originalItems = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }
-                attachArtwork(p, p.currentMediaItemIndex)
+                originalTracks = tracks
+                val startIndex = args.getInt(PlayerCommands.ARG_START_INDEX, 0)
+                val startPositionMs = args.getLong(PlayerCommands.ARG_START_POSITION, 0L)
+                out.applyQueue(queueMeta, startIndex, startPositionMs, playWhenReady = true)
                 publishState()
             }
 
             PlayerCommands.PLAY_INDEX.customAction -> {
                 val index = args.getInt(PlayerCommands.ARG_INDEX, -1)
-                if (index in 0 until p.mediaItemCount) {
-                    p.seekTo(index, 0L)
-                    p.play()
+                if (index in 0 until out.mediaItemCount) {
+                    out.selectIndex(index, 0L)
+                    out.setPlayWhenReady(true)
                 }
             }
 
             PlayerCommands.SET_PLAY_MODE.customAction -> {
                 val modeName = args.getString(PlayerCommands.ARG_MODE)
                 val mode = runCatching { PlayMode.valueOf(modeName.orEmpty()) }.getOrNull() ?: return
-                setPlayMode(p, mode)
+                setPlayMode(out, mode)
             }
 
             PlayerCommands.MOVE_QUEUE_ITEM.customAction -> {
                 val from = args.getInt(PlayerCommands.ARG_FROM, -1)
                 val to = args.getInt(PlayerCommands.ARG_TO, -1)
-                moveQueueItem(p, from, to)
+                moveQueueItem(out, from, to)
             }
 
             PlayerCommands.REMOVE_QUEUE_ITEM.customAction -> {
                 val index = args.getInt(PlayerCommands.ARG_INDEX, -1)
-                removeQueueItem(p, index)
+                removeQueueItem(out, index)
+            }
+
+            PlayerCommands.ENQUEUE_TRACKS.customAction -> {
+                val incoming = TrackCodec.decode(args.getString(PlayerCommands.ARG_QUEUE_TRACKS).orEmpty())
+                val position = runCatching {
+                    EnqueuePosition.valueOf(args.getString(PlayerCommands.ARG_POSITION).orEmpty())
+                }.getOrDefault(EnqueuePosition.END)
+                enqueueTracks(out, incoming, position)
+            }
+
+            PlayerCommands.CLEAR_QUEUE.customAction -> {
+                queueMeta = queueMeta.copy(tracks = emptyList())
+                originalTracks = emptyList()
+                out.applyQueue(queueMeta, 0, 0L, playWhenReady = false)
+                publishState()
             }
 
             PlayerCommands.SET_GAPLESS_OFFLOAD.customAction -> {
                 gaplessOffloadEnabled = args.getBoolean(PlayerCommands.ARG_ENABLED, true)
-                applyOffloadPreferences(p)
+                out.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
                 publishState()
             }
 
             PlayerCommands.SET_OFFLOAD.customAction -> {
                 offloadEnabled = args.getBoolean(PlayerCommands.ARG_ENABLED, true)
-                applyOffloadPreferences(p)
+                out.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
                 publishState()
             }
         }
     }
 
-    @OptIn(UnstableApi::class)
-    private fun setPlayMode(p: ExoPlayer, mode: PlayMode) {
-        val currentId = p.currentMediaItem?.mediaId
+    private fun setPlayMode(out: AudioOutput, mode: PlayMode) {
+        val currentId = currentTrackId(out)
         playMode = mode
-        p.repeatMode = when (mode) {
+        out.sessionPlayer?.repeatMode = when (mode) {
             PlayMode.REPEAT_ONE -> Player.REPEAT_MODE_ONE
             PlayMode.REPEAT_ALL -> Player.REPEAT_MODE_ALL
             else -> Player.REPEAT_MODE_OFF
         }
-        val items = if (mode == PlayMode.SHUFFLE) {
-            if (originalItems.isEmpty()) {
-                originalItems = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }
+        val tracks = when (mode) {
+            PlayMode.SHUFFLE -> {
+                if (originalTracks.isEmpty()) originalTracks = queueMeta.tracks
+                QueueEditing.modeTracks(originalTracks, mode, Random(System.currentTimeMillis()))
             }
-            shuffled(originalItems)
-        } else {
-            originalItems
+            else -> originalTracks
         }
-        val targetIndex = items.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
-        if (items.isNotEmpty()) {
-            p.setMediaItems(items, minOf(targetIndex, items.lastIndex), p.currentPosition)
+        val targetIndex = tracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        if (tracks.isNotEmpty()) {
+            queueMeta = queueMeta.copy(tracks = tracks)
+            out.applyQueue(queueMeta, minOf(targetIndex, tracks.lastIndex), out.currentPosition, out.state.isPlaying)
         }
         publishState()
     }
 
-    private fun shuffled(items: List<MediaItem>): List<MediaItem> {
-        if (items.size <= 1) return items
-        val result = items.toMutableList()
-        val random = Random(System.currentTimeMillis())
-        for (i in result.lastIndex downTo 1) {
-            val j = random.nextInt(i + 1)
-            val tmp = result[i]
-            result[i] = result[j]
-            result[j] = tmp
+    private fun enqueueTracks(out: AudioOutput, incoming: List<Track>, position: EnqueuePosition) {
+        if (incoming.isEmpty()) return
+        val wasEmpty = queueMeta.tracks.isEmpty()
+        val currentId = currentTrackId(out)
+        val (active, original) = QueueEditing.enqueue(
+            active = queueMeta.tracks,
+            original = originalTracks,
+            incoming = incoming,
+            position = position,
+            currentTrackId = currentId,
+        )
+        queueMeta = queueMeta.copy(tracks = active)
+        originalTracks = original
+        if (wasEmpty) {
+            out.applyQueue(queueMeta, 0, 0L, playWhenReady = true)
+        } else {
+            when (position) {
+                EnqueuePosition.NEXT -> {
+                    val currentIndex = active.indexOfFirst { it.id == currentId }
+                    val insertIndex = if (currentIndex >= 0) currentIndex + 1 else active.size - incoming.size
+                    out.insertItems(insertIndex, incoming)
+                }
+                EnqueuePosition.END -> out.appendItems(incoming)
+            }
         }
-        // 避免随机后首曲恰好与原顺序相同
-        if (result.first().mediaId == items.first().mediaId && result.size > 1) {
-            val tmp = result[0]
-            result[0] = result[1]
-            result[1] = tmp
-        }
-        return result
+        publishState()
     }
 
-    @OptIn(UnstableApi::class)
-    private fun moveQueueItem(p: ExoPlayer, from: Int, to: Int) {
-        if (from !in 0 until p.mediaItemCount || to !in 0 until p.mediaItemCount || from == to) return
-        val currentId = p.currentMediaItem?.mediaId
-        val items = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }.toMutableList()
-        val item = items.removeAt(from)
-        items.add(to, item)
-        originalItems = originalItems.toMutableList().also { list ->
-            val originalPos = list.indexOfFirst { it.mediaId == item.mediaId }
+    private fun moveQueueItem(out: AudioOutput, from: Int, to: Int) {
+        val tracks = queueMeta.tracks
+        val moved = tracks.getOrNull(from) ?: return
+        if (to !in tracks.indices || from == to) return
+        val edited = PlaylistEditing.move(tracks, from, to)
+        originalTracks = originalTracks.toMutableList().also { list ->
+            val originalPos = list.indexOfFirst { it.id == moved.id }
             if (originalPos >= 0) {
-                list.removeAt(originalPos)
+                val item = list.removeAt(originalPos)
                 list.add(to.coerceAtMost(list.lastIndex), item)
             }
         }
-        val newCurrentIndex = items.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
-        p.setMediaItems(items, newCurrentIndex, p.currentPosition)
+        queueMeta = queueMeta.copy(tracks = edited)
+        out.moveItem(from, to)
         publishState()
     }
 
-    @OptIn(UnstableApi::class)
-    private fun removeQueueItem(p: ExoPlayer, index: Int) {
-        if (index !in 0 until p.mediaItemCount) return
-        val currentId = p.currentMediaItem?.mediaId
-        val items = buildList { repeat(p.mediaItemCount) { add(p.getMediaItemAt(it)) } }.toMutableList()
-        val removed = items.removeAt(index)
-        originalItems = originalItems.toMutableList().also { list ->
-            list.removeAll { it.mediaId == removed.mediaId }
-        }
-        val newCurrentIndex = items.indexOfFirst { it.mediaId == currentId }
-        if (newCurrentIndex >= 0) {
-            p.setMediaItems(items, newCurrentIndex, p.currentPosition)
-        } else if (items.isNotEmpty()) {
-            p.setMediaItems(items, index.coerceAtMost(items.lastIndex), 0L)
-            p.play()
-        } else {
-            p.clearMediaItems()
-        }
+    private fun removeQueueItem(out: AudioOutput, index: Int) {
+        val tracks = queueMeta.tracks
+        if (index !in tracks.indices) return
+        val removed = tracks[index]
+        originalTracks = originalTracks.filterNot { it.id == removed.id }
+        queueMeta = queueMeta.copy(tracks = tracks.toMutableList().also { it.removeAt(index) })
+        out.removeItem(index)
         publishState()
     }
 
-    private fun attachArtwork(p: ExoPlayer, index: Int) {
-        if (index !in 0 until p.mediaItemCount) return
-        val item = p.getMediaItemAt(index)
-        if (item.mediaMetadata.artworkData != null) return
-        val track = resolveTrack(item.mediaId) ?: return
-        serviceScope.launch {
-            val bytes = CoverRepository.loadArtworkBytes(applicationContext, track) ?: return@launch
-            withContext(Dispatchers.Main) {
-                if (player !== p) return@withContext
-                if (index !in 0 until p.mediaItemCount) return@withContext
-                val current = p.getMediaItemAt(index)
-                if (current.mediaId != item.mediaId || current.mediaMetadata.artworkData != null) {
-                    return@withContext
-                }
-                val updatedMetadata = current.mediaMetadata.buildUpon()
-                    .setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-                    .build()
-                p.replaceMediaItem(index, current.buildUpon().setMediaMetadata(updatedMetadata).build())
-                log.i("attachArtwork: ${item.mediaId} bytes=${bytes.size}")
-            }
-        }
+    private fun currentTrackId(out: AudioOutput): String? {
+        return queueMeta.tracks.getOrNull(out.state.currentIndex)?.id
     }
 
-    private fun resolveTrack(mediaId: String): Track? {
-        return PlayerStateRepository.catalog.value[mediaId]
-    }
-
-    @OptIn(UnstableApi::class)
     private fun publishState(positionOverride: Long? = null) {
-        val p = player ?: return
-        val tracks = buildList {
-            repeat(p.mediaItemCount) { addAll(listOfNotNull(resolveTrack(p.getMediaItemAt(it).mediaId))) }
-        }
-        val queue = queueMeta.copy(tracks = tracks)
+        val out = output ?: return
         PlayerStateRepository.publishState(
             PlayerState(
-                queue = queue,
-                currentIndex = p.currentMediaItemIndex.coerceAtLeast(0),
-                isPlaying = p.isPlaying,
-                positionMs = positionOverride ?: p.currentPosition,
-                durationMs = p.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET } ?: 0L,
+                queue = queueMeta,
+                currentIndex = out.state.currentIndex,
+                isPlaying = out.state.isPlaying,
+                positionMs = positionOverride ?: out.currentPosition,
+                durationMs = out.state.durationMs,
                 playMode = playMode,
                 gaplessOffloadEnabled = gaplessOffloadEnabled,
                 offloadEnabled = offloadEnabled,
@@ -422,15 +346,13 @@ class AudioService : MediaSessionService() {
 
     override fun onDestroy() {
         mediaSession?.run {
-            player.release()
             release()
         }
+        output?.release()
         mediaSession = null
-        player = null
-        playbackThread?.quitSafely()
-        playbackThread = null
+        output = null
         PlayerStateRepository.onCatalogUpdated = null
-        serviceScope.cancel()
+        preloadScope.cancel()
         super.onDestroy()
     }
 

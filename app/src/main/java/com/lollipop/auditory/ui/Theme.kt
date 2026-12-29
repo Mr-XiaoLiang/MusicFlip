@@ -92,11 +92,13 @@ fun MediaFlowTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme by UIStateRepository.playingTheme.collectAsState()
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content,
-        typography = AppTypography,
-    )
+    CompositionLocalProvider(LocalTrackTheme provides colorScheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content,
+            typography = AppTypography,
+        )
+    }
 }
 
 

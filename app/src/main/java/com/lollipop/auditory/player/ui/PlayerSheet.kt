@@ -3,6 +3,7 @@ package com.lollipop.auditory.player.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -10,6 +11,8 @@ import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -35,12 +38,18 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,14 +62,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -70,16 +80,22 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lollipop.auditory.R
+import com.lollipop.auditory.di.AppContainer
+import com.lollipop.auditory.data.store.SettingsStore
 import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.player.state.LocalPlayerController
+import com.lollipop.auditory.player.state.EnqueuePosition
 import com.lollipop.auditory.player.state.PlayMode
 import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.player.state.PlayerController
 import com.lollipop.auditory.player.state.PlayerState
+import com.lollipop.auditory.player.state.QueuePanelEditing
 import com.lollipop.auditory.state.UIStateRepository
+import com.lollipop.auditory.ui.AddToPlaylistDialog
 import com.lollipop.auditory.ui.LocalTrackTheme
 import com.lollipop.auditory.ui.NotoVariableFontFamily
 import kotlinx.coroutines.CoroutineScope
@@ -112,8 +128,8 @@ fun PlayerSheet(
     val colorHashFlow = remember(controller) { controller.state.map { it.currentTrack?.colorHash }.distinctUntilChanged() }
     val currentColorHash by colorHashFlow.collectAsStateWithLifecycle(initialValue = controller.state.value.currentTrack?.colorHash)
     val isDark by UIStateRepository.isDarkMode.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var maskEnabled by remember { mutableStateOf(CoverMaskPrefs.isMaskEnabled(context)) }
+    val maskEnabled by AppContainer.get().settings.maskEnabled
+        .collectAsStateWithLifecycle(SettingsStore.Defaults.MASK_ENABLED)
     val maskKinds = remember(queue.id, queue.tracks.size, maskEnabled) {
         queueMaskKinds(
             count = queue.tracks.size,
@@ -221,9 +237,9 @@ fun PlayerSheet(
             maskKinds = maskKinds,
             isDark = isDark,
             onCycleMask = {
-                val next = !maskEnabled
-                maskEnabled = next
-                CoverMaskPrefs.setMaskEnabled(context, next)
+                AppContainer.appScope.launch {
+                    AppContainer.get().settings.put(SettingsStore.Keys.MASK_ENABLED, !maskEnabled)
+                }
             },
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -498,6 +514,7 @@ private fun FullPlayerEmptyHint() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun QueuePanel(
     height: Dp,
@@ -515,57 +532,314 @@ private fun QueuePanel(
     val connection = remember(sheetState, scope) {
         sheetNestedScrollConnection(sheetState, scope)
     }
-    LazyColumn(
-        modifier = modifier
-            .fillMaxWidth()
-            .requiredHeight(height)
-            .shadow(elevation = 2.dp, shape = RectangleShape, clip = false)
-            .background(MaterialTheme.colorScheme.background)
-            .nestedScroll(connection),
-        contentPadding = PaddingValues(
-            start = startInset + 16.dp,
-            end = endInset + 16.dp,
-            top = 16.dp,
-            bottom = navigationBottom + 16.dp,
-        ),
-    ) {
-        item {
-            val modeLabel = when (playMode) {
-                PlayMode.SEQUENTIAL -> "顺序"
-                PlayMode.SHUFFLE -> "随机"
-                PlayMode.REPEAT_ONE -> "单曲循环"
-                PlayMode.REPEAT_ALL -> "列表循环"
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "播放队列 · ${queue.title}",
-                    fontFamily = NotoVariableFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = modeLabel,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable {
-                            val modes = PlayMode.entries
-                            val next = modes[(modes.indexOf(playMode) + 1) % modes.size]
-                            controller.send(PlayerCommand.SetPlayMode(next))
+    val repository = AppContainer.get().playlistRepository
+    var showSave by remember { mutableStateOf(false) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
+    var addTrack by remember { mutableStateOf<Track?>(null) }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+    var dragTargetIndex by remember { mutableIntStateOf(-1) }
+    val itemHeights = remember { mutableStateMapOf<Int, Float>() }
+    val density = LocalDensity.current
+    val defaultRowHeightPx = with(density) { 64.dp.toPx() }
+
+    Box(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .requiredHeight(height)
+                .shadow(elevation = 2.dp, shape = RectangleShape, clip = false)
+                .background(MaterialTheme.colorScheme.background)
+                .nestedScroll(connection),
+            contentPadding = PaddingValues(
+                top = 16.dp,
+                bottom = navigationBottom + 16.dp,
+            ),
+        ) {
+            item {
+                val modeLabel = when (playMode) {
+                    PlayMode.SEQUENTIAL -> "顺序"
+                    PlayMode.SHUFFLE -> "随机"
+                    PlayMode.REPEAT_ONE -> "单曲循环"
+                    PlayMode.REPEAT_ALL -> "列表循环"
+                }
+                Row(
+                    modifier = Modifier.padding(horizontal = startInset + 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "播放队列 · ${queue.title}",
+                            fontFamily = NotoVariableFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (queue.subtitle.isNotBlank()) {
+                            Text(
+                                text = queue.subtitle,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                         }
-                        .padding(8.dp),
+                    }
+                    Text(
+                        text = modeLabel,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                val modes = PlayMode.entries
+                                val next = modes[(modes.indexOf(playMode) + 1) % modes.size]
+                                controller.send(PlayerCommand.SetPlayMode(next))
+                            }
+                            .padding(8.dp),
+                    )
+                    Text(
+                        text = "保存",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .clickable {
+                                saveName = queue.title
+                                showSave = true
+                            }
+                            .padding(8.dp),
+                    )
+                    Text(
+                        text = "清空",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .clickable { showClearConfirm = true }
+                            .padding(8.dp),
+                    )
+                }
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            itemsIndexed(queue.tracks, key = { index, track -> "$index-${track.id}" }) { index, track ->
+                val draggingHeight = itemHeights[draggingIndex] ?: defaultRowHeightPx
+                val shiftOffset = when {
+                    draggingIndex < 0 || dragTargetIndex < 0 || index == draggingIndex -> 0f
+                    index in minOf(draggingIndex, dragTargetIndex)..maxOf(draggingIndex, dragTargetIndex) ->
+                        if (dragTargetIndex > draggingIndex) -draggingHeight else draggingHeight
+                    else -> 0f
+                }
+                QueueItemRow(
+                    track = track,
+                    index = index,
+                    size = queue.tracks.size,
+                    isCurrent = index == currentIndex,
+                    isDragging = draggingIndex == index,
+                    shiftOffsetY = shiftOffset,
+                    startInset = startInset,
+                    endInset = endInset,
+                    onMeasured = { heightPx -> itemHeights[index] = heightPx },
+                    onDragStart = {
+                        draggingIndex = index
+                        dragTargetIndex = index
+                    },
+                    onDragTarget = { target -> dragTargetIndex = target },
+                    onDragEnd = { from, target ->
+                        draggingIndex = -1
+                        dragTargetIndex = -1
+                        if (target != from) controller.send(PlayerCommand.MoveQueueItem(from, target))
+                    },
+                    onClick = { controller.send(PlayerCommand.PlayIndex(index)) },
+                    onRemove = { controller.send(PlayerCommand.RemoveQueueItem(index)) },
+                    onPlayNext = { controller.send(PlayerCommand.Enqueue(track, EnqueuePosition.NEXT)) },
+                    onAddToPlaylist = { addTrack = track },
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
-        itemsIndexed(queue.tracks, key = { _, track -> track.id }) { index, track ->
+        if (showSave) {
+            AlertDialog(
+                onDismissRequest = { showSave = false },
+                title = { Text("保存当前队列为歌单", color = MaterialTheme.colorScheme.onSurface) },
+                text = {
+                    OutlinedTextField(
+                        value = saveName,
+                        onValueChange = { saveName = it },
+                        label = { Text("歌单名称", color = MaterialTheme.colorScheme.onSurface) },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = saveName.trim()
+                        if (name.isNotEmpty()) {
+                            AppContainer.appScope.launch { repository.create(name, queue.tracks) }
+                        }
+                        showSave = false
+                    }) {
+                        Text("保存", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSave = false }) {
+                        Text("取消", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    }
+                },
+            )
+        }
+        if (showClearConfirm) {
+            AlertDialog(
+                onDismissRequest = { showClearConfirm = false },
+                title = { Text("清空播放队列", color = MaterialTheme.colorScheme.onSurface) },
+                text = {
+                    Text(
+                        text = "确定清空当前播放队列吗？歌单与本地文件不受影响，但队列顺序需要重新添加。",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showClearConfirm = false
+                        controller.send(PlayerCommand.ClearQueue)
+                    }) {
+                        Text("清空", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearConfirm = false }) {
+                        Text("取消", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    }
+                },
+            )
+        }
+        addTrack?.let { track ->
+            AddToPlaylistDialog(track = track, onDismiss = { addTrack = null })
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun QueueItemRow(
+    track: Track,
+    index: Int,
+    size: Int,
+    isCurrent: Boolean,
+    isDragging: Boolean,
+    shiftOffsetY: Float,
+    startInset: Dp,
+    endInset: Dp,
+    onMeasured: (Float) -> Unit,
+    onDragStart: () -> Unit,
+    onDragTarget: (Int) -> Unit,
+    onDragEnd: (Int, Int) -> Unit,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val dismissThreshold = QueuePanelEditing.dismissThresholdPx(density.density)
+    var swipeX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var rowHeightPx by remember { mutableFloatStateOf(with(density) { 64.dp.toPx() }) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val animatedShift by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isDragging) 0f else shiftOffsetY,
+        label = "queueRowShift",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isDragging) 10f else 0f)
+            .onGloballyPositioned { coordinates ->
+                val heightPx = coordinates.size.height.toFloat()
+                if (heightPx > 0f && heightPx != rowHeightPx) {
+                    rowHeightPx = heightPx
+                    onMeasured(heightPx)
+                }
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(start = startInset, end = endInset)
+                .graphicsLayer { alpha = if (swipeX < -1f) 1f else 0f },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Text(
+                text = "移除",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(end = 16.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationX = swipeX
+                    translationY = if (isDragging) dragY else animatedShift
+                }
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(onClick = onClick)
+                // 水平拖动只负责移除当前行，与外层播放面板的纵向锚点完全分离
+                .pointerInput(index, dismissThreshold) {
+                    var total = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = {
+                            if (total <= -dismissThreshold) onRemove()
+                            swipeX = 0f
+                        },
+                        onDragCancel = { swipeX = 0f },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        total = (total + dragAmount).coerceAtMost(0f)
+                        swipeX = total
+                    }
+                }
+                // 长按后纵向拖动，dragY 为本行局部状态逐帧跟手；目标变化通知父级让其他行让位
+                .pointerInput(index, size) {
+                    var total = 0f
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            total = 0f
+                            dragY = 0f
+                            onDragStart()
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            total += dragAmount.y
+                            dragY = total
+                            onDragTarget(QueuePanelEditing.targetIndex(index, total, rowHeightPx, size))
+                        },
+                        onDragEnd = {
+                            val target = QueuePanelEditing.targetIndex(index, total, rowHeightPx, size)
+                            dragY = 0f
+                            onDragEnd(index, target)
+                        },
+                        onDragCancel = {
+                            dragY = 0f
+                            onDragEnd(index, index)
+                        },
+                    )
+                }
+                // 水平内边距放在 item 内部，拖拽位移不会把内容裁到列表边缘外
+                .padding(start = startInset + 16.dp, end = endInset + 16.dp),
+        ) {
             TrackRow(
                 track = track,
-                isCurrent = index == currentIndex,
-                onClick = { controller.send(PlayerCommand.PlayIndex(index)) },
+                index = index,
+                isCurrent = isCurrent,
+                menuExpanded = menuExpanded,
+                onMenuOpen = { menuExpanded = true },
+                onMenuDismiss = { menuExpanded = false },
+                onPlayNext = onPlayNext,
+                onAddToPlaylist = onAddToPlaylist,
             )
         }
     }
@@ -600,31 +874,67 @@ private fun sheetNestedScrollConnection(
 @Composable
 private fun TrackRow(
     track: Track,
+    index: Int,
     isCurrent: Boolean,
-    onClick: () -> Unit,
+    menuExpanded: Boolean,
+    onMenuOpen: () -> Unit,
+    onMenuDismiss: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToPlaylist: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
     ) {
-        Text(
-            text = track.displayName,
-            fontSize = 16.sp,
-            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = track.artist,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${index + 1}. ${track.displayName}",
+                    fontSize = 16.sp,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (isCurrent) "当前 · ${track.artist}" else track.artist,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = "⋯",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .clickable(onClick = onMenuOpen)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = onMenuDismiss,
+        ) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("下一首播放", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface) },
+                onClick = { onMenuDismiss(); onPlayNext() },
+            )
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("加入歌单", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface) },
+                onClick = { onMenuDismiss(); onAddToPlaylist() },
+            )
+        }
     }
+    HorizontalDivider(
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+    )
 }
 
 @Composable

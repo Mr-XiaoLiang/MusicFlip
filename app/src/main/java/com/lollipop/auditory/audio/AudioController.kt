@@ -12,6 +12,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.lollipop.auditory.library.PlayQueue
+import com.lollipop.auditory.library.TrackCodec
 import com.lollipop.auditory.player.state.PlayMode
 import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.player.state.PlayerCommands
@@ -108,18 +109,31 @@ class AudioControllerDelegate(
         }
         when (command) {
             is PlayerCommand.Play -> {
-                val items = command.queue.tracks.map { AudioServiceHelper.toMediaItem(it) }
-                mc.setMediaItems(items, command.startIndex, command.startPositionMs)
                 mc.sendCustomCommand(
                     PlayerCommands.SET_QUEUE,
                     Bundle().apply {
                         putString(PlayerCommands.ARG_QUEUE_ID, command.queue.id)
                         putString(PlayerCommands.ARG_QUEUE_TITLE, command.queue.title)
                         putString(PlayerCommands.ARG_QUEUE_SUBTITLE, command.queue.subtitle)
+                        putString(PlayerCommands.ARG_QUEUE_TRACKS, TrackCodec.encode(command.queue.tracks))
+                        putInt(PlayerCommands.ARG_START_INDEX, command.startIndex)
+                        putLong(PlayerCommands.ARG_START_POSITION, command.startPositionMs)
                     },
                 )
-                mc.prepare()
-                mc.play()
+            }
+
+            is PlayerCommand.Enqueue -> {
+                send(PlayerCommand.EnqueueTracks(listOf(command.track), command.position))
+            }
+
+            is PlayerCommand.EnqueueTracks -> {
+                mc.sendCustomCommand(
+                    PlayerCommands.ENQUEUE_TRACKS,
+                    Bundle().apply {
+                        putString(PlayerCommands.ARG_QUEUE_TRACKS, TrackCodec.encode(command.tracks))
+                        putString(PlayerCommands.ARG_POSITION, command.position.name)
+                    },
+                )
             }
 
             is PlayerCommand.PlayIndex -> {
@@ -175,6 +189,10 @@ class AudioControllerDelegate(
                     PlayerCommands.REMOVE_QUEUE_ITEM,
                     Bundle().apply { putInt(PlayerCommands.ARG_INDEX, command.index) },
                 )
+            }
+
+            PlayerCommand.ClearQueue -> {
+                mc.sendCustomCommand(PlayerCommands.CLEAR_QUEUE, Bundle.EMPTY)
             }
 
             is PlayerCommand.SetGaplessOffloadEnabled -> {

@@ -1,30 +1,29 @@
 package com.lollipop.auditory.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
 
 fun LazyListScope.PreferencesGroupLazy(
     content: @Composable ColumnScope.() -> Unit
@@ -41,6 +40,10 @@ fun PreferencesGroup(
     PreferencesGroupCompose(content)
 }
 
+/**
+ * 杂志式设置分组：仅用留白区分分组，组内条目之间由调用方添加细线分隔；
+ * 不再给分组本身加边线，避免与分组标题混淆。
+ */
 @Composable
 private fun PreferencesGroupCompose(
     content: @Composable ColumnScope.() -> Unit
@@ -48,12 +51,11 @@ private fun PreferencesGroupCompose(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clip(MaterialTheme.shapes.large)
-            .background(color = MaterialTheme.colorScheme.surfaceContainer),
-        content = content,
-        horizontalAlignment = Alignment.CenterHorizontally
-    )
+            .padding(bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        content()
+    }
 }
 
 @Composable
@@ -61,7 +63,9 @@ fun PreferencesDivider() {
     HorizontalDivider(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 12.dp),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
     )
 }
 
@@ -75,15 +79,19 @@ fun PreferencesSwitch(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .clickable { onCheckedChange(!isChecked) }
+            .padding(horizontal = 4.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier = Modifier
                 .weight(1F)
+                .padding(end = 12.dp),
         ) {
             Text(
                 text = name,
+                fontFamily = NotoVariableFontFamily,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
                 fontSize = 16.sp
@@ -92,14 +100,36 @@ fun PreferencesSwitch(
                 text = summary,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
-                fontSize = 12.sp
+                fontSize = 13.sp
             )
         }
 
-        Switch(
-            checked = isChecked,
-            onCheckedChange = onCheckedChange,
-        )
+        // 直角开关，与曲目点击行为的方块二选一保持同一视觉语言
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 26.dp)
+                .background(
+                    if (isChecked) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                    RectangleShape,
+                )
+                .border(
+                    1.5.dp,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                    RectangleShape,
+                )
+                .padding(3.dp),
+            contentAlignment = if (isChecked) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .background(
+                        if (isChecked) MaterialTheme.colorScheme.background
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                        RectangleShape,
+                    ),
+            )
+        }
     }
 }
 
@@ -114,7 +144,7 @@ fun PreferencesInfo(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 4.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.Start,
     ) {
         Row(
@@ -124,6 +154,8 @@ fun PreferencesInfo(
             icon()
             Text(
                 text = title,
+                fontFamily = NotoVariableFontFamily,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
                 fontSize = 16.sp
@@ -148,15 +180,18 @@ fun PreferencesIntent(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 4.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier = Modifier
                 .weight(1F)
+                .padding(end = 12.dp),
         ) {
             Text(
                 text = name,
+                fontFamily = NotoVariableFontFamily,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
                 fontSize = 16.sp
@@ -165,12 +200,14 @@ fun PreferencesIntent(
                 text = summary,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
-                fontSize = 12.sp
+                fontSize = 13.sp
             )
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-            contentDescription = null
+        Text(
+            text = "›",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -187,10 +224,12 @@ fun PreferencesSlide(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
     ) {
         Text(
             text = name,
+            fontFamily = NotoVariableFontFamily,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 16.sp
         )

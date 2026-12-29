@@ -1,6 +1,14 @@
 package com.lollipop.auditory.player.state
 
 import com.lollipop.auditory.library.PlayQueue
+import com.lollipop.auditory.library.Track
+
+enum class EnqueuePosition {
+    /** 插入到当前曲目之后 */
+    NEXT,
+    /** 追加到队列末尾 */
+    END,
+}
 
 sealed interface PlayerCommand {
     data class Play(
@@ -10,6 +18,8 @@ sealed interface PlayerCommand {
     ) : PlayerCommand
 
     data class PlayIndex(val index: Int) : PlayerCommand
+    data class Enqueue(val track: Track, val position: EnqueuePosition) : PlayerCommand
+    data class EnqueueTracks(val tracks: List<Track>, val position: EnqueuePosition) : PlayerCommand
     data object TogglePlay : PlayerCommand
     data class Seek(val positionMs: Long) : PlayerCommand
     data object Next : PlayerCommand
@@ -17,6 +27,7 @@ sealed interface PlayerCommand {
     data class SetPlayMode(val mode: PlayMode) : PlayerCommand
     data class MoveQueueItem(val from: Int, val to: Int) : PlayerCommand
     data class RemoveQueueItem(val index: Int) : PlayerCommand
+    data object ClearQueue : PlayerCommand
     data class SetGaplessOffloadEnabled(val enabled: Boolean) : PlayerCommand
     data class SetOffloadEnabled(val enabled: Boolean) : PlayerCommand
 }

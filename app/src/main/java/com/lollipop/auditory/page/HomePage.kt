@@ -12,13 +12,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.lollipop.auditory.data.store.TrackClickPolicy
+import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.LocalLibraryRegistry
 import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.library.asTrack
@@ -34,9 +46,13 @@ import com.lollipop.auditory.ui.MagazineCardRail
 import com.lollipop.auditory.ui.MagazineMasthead
 import com.lollipop.auditory.ui.MagazineSectionTitle
 import com.lollipop.auditory.ui.MetroSongTile
+import com.lollipop.auditory.ui.Render
+import com.lollipop.auditory.ui.TrackActionMenuItems
 import com.lollipop.auditory.ui.magazineColumns
 import com.lollipop.auditory.ui.metroSongColumns
 import com.lollipop.auditory.ui.magazineGutter
+import com.lollipop.auditory.ui.rememberTrackInteractionState
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomePage(
@@ -45,17 +61,20 @@ fun HomePage(
 ) {
     val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
     val videos by VideoRepository.videos.collectAsStateWithLifecycle()
+    val playlists by AppContainer.get().playlistRepository.observeAll().collectAsStateWithLifecycle(emptyList())
+    val playlistRepository = AppContainer.get().playlistRepository
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
     val controller = LocalPlayerController.current
     val playerState by controller.state.collectAsStateWithLifecycle()
-    val registry = LocalLibraryRegistry.current
+    val policy by AppContainer.get().settings.trackClickPolicy
+        .collectAsStateWithLifecycle(TrackClickPolicy.REPLACE)
+    val interaction = rememberTrackInteractionState()
     val localQueue = remember(songs) {
         PlayQueue("local/all", "Local", tracks = songs.map { it.asTrack() })
     }
     val videoQueue = remember(videos) {
         PlayQueue("video/all", "视频", tracks = videos.map { it.asVideoTrack() })
-    }
-    val remoteLibraries = remember(registry) {
-        registry.all.filter { it.sourceId != "local" }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -80,33 +99,6 @@ fun HomePage(
                     subtitle = "本地曲库 · ${songs.size} 首",
                     onAction = { navController.navigate(AppRoute.SETTINGS) },
                 )
-            }
-
-            remoteLibraries.forEach { library ->
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    MagazineSectionTitle(title = library.label)
-                }
-                item {
-                    val previewTracks = localQueue.tracks.take(12)
-                    MagazineCardRail(
-                        items = previewTracks.map { track ->
-                            MagazineCardItem(
-                                key = "remote-${library.sourceId}-${track.id}",
-                                title = track.displayName,
-                                subtitle = track.artist,
-                                seed = track.colorHash,
-                                track = track,
-                            )
-                        },
-                        onClick = { card ->
-                            val index = localQueue.tracks.indexOfFirst { it.id == card.track?.id }
-                            if (index >= 0) {
-                                controller.send(PlayerCommand.Play(localQueue, index))
-                            }
-                        },
-                    )
-                }
             }
 
             item {
@@ -164,6 +156,43 @@ fun HomePage(
                 )
             }
 
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                MagazineSectionTitle(
+                    title = "歌单",
+                    actionLabel = "全部",
+                    onAction = { navController.navigate(AppRoute.PLAYLISTS) },
+                )
+            }
+            item {
+                val addKey = "__add_playlist__"
+                MagazineCardRail(
+                    items = playlists.map { playlist ->
+                        MagazineCardItem(
+                            key = playlist.id,
+                            title = playlist.name,
+                            subtitle = "${playlist.size} 首",
+                            seed = playlist.id.hashCode(),
+                            track = playlist.tracks.firstOrNull { it.artworkKey != null },
+                        )
+                    } + MagazineCardItem(
+                        key = addKey,
+                        title = "",
+                        subtitle = "新建歌单",
+                        seed = addKey.hashCode(),
+                        isAddAction = true,
+                    ),
+                    onClick = { card ->
+                        if (card.key == "__add_playlist__") {
+                            newPlaylistName = ""
+                            showCreatePlaylist = true
+                        } else {
+                            navController.navigate(AppRoute.playlist(card.key))
+                        }
+                    },
+                )
+            }
+
             if (videoQueue.tracks.isNotEmpty()) {
                 item {
                     Spacer(modifier = Modifier.height(24.dp))
@@ -215,7 +244,22 @@ fun HomePage(
                             onClick = {
                                 val index = localQueue.tracks.indexOfFirst { it.id == track.id }
                                 if (index >= 0) {
-                                    controller.send(PlayerCommand.Play(localQueue, index))
+                                    interaction.onClick(
+                                        queue = localQueue,
+                                        index = index,
+                                        controller = controller,
+                                        policy = policy,
+                                        currentTrackId = playerState.currentTrack?.id,
+                                        hasActiveQueue = playerState.queue.tracks.isNotEmpty(),
+                                    )
+                                }
+                            },
+                            onLongClick = { interaction.onLongClick(track, localQueue) },
+                            menuExpanded = interaction.pendingMenu?.first?.id == track.id,
+                            onMenuDismiss = { interaction.onDismissMenu() },
+                            menuItems = {
+                                TrackActionMenuItems { action ->
+                                    interaction.handleAction(action, controller)
                                 }
                             },
                         )
@@ -226,6 +270,42 @@ fun HomePage(
                 }
             }
         }
+        interaction.Render()
+    }
+
+    if (showCreatePlaylist) {
+        AlertDialog(
+            onDismissRequest = { showCreatePlaylist = false },
+            title = { Text("新建歌单", color = MaterialTheme.colorScheme.onSurface) },
+            text = {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    label = { Text("歌单名称", color = MaterialTheme.colorScheme.onSurface) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = newPlaylistName.trim()
+                    if (name.isNotEmpty()) {
+                        AppContainer.appScope.launch {
+                            val created = playlistRepository.create(name)
+                            showCreatePlaylist = false
+                            newPlaylistName = ""
+                            navController.navigate(AppRoute.playlist(created.id))
+                        }
+                    }
+                }) {
+                    Text("创建", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylist = false }) {
+                    Text("取消", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                }
+            },
+        )
     }
 }
 

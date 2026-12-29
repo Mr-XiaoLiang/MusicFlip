@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -115,16 +117,21 @@ fun MagazineMasthead(
                 }
             }
             if (onAction != null) {
-                Text(
-                    text = actionLabel,
-                    fontFamily = NotoVariableFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                Box(
                     modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clickable(onClick = onAction)
-                        .padding(start = 12.dp),
-                )
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = actionLabel,
+                        fontFamily = NotoVariableFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(20.dp))
@@ -191,14 +198,19 @@ fun MagazineSectionTitle(
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (actionLabel != null) {
-            Text(
-                text = actionLabel,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+            Box(
                 modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .clickable(onClick = onAction)
-                    .padding(vertical = 4.dp),
-            )
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = actionLabel,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
     Spacer(modifier = Modifier.height(10.dp))
@@ -210,6 +222,7 @@ data class MagazineCardItem(
     val subtitle: String = "",
     val seed: Int = key.hashCode(),
     val track: Track? = null,
+    val isAddAction: Boolean = false,
 )
 
 @Composable
@@ -282,22 +295,32 @@ private fun TextCoverCard(
                     ),
             )
         }
-        // 右上角大标题
-        Text(
-            text = item.title.ifBlank { "未命名" },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(10.dp),
-            fontFamily = NotoVariableFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 22.sp,
-            lineHeight = 21.sp,
-            letterSpacing = (-0.03).sp,
-            color = contentColor,
-            textAlign = TextAlign.End,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis,
-        )
+        // 右上角：普通卡片为大标题，添加卡片为绘制加号图标
+        if (item.isAddAction) {
+            AddPlusIcon(
+                color = contentColor,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(14.dp),
+                iconSize = 30.dp,
+            )
+        } else {
+            Text(
+                text = item.title.ifBlank { "未命名" },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp),
+                fontFamily = NotoVariableFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                lineHeight = 21.sp,
+                letterSpacing = (-0.03).sp,
+                color = contentColor,
+                textAlign = TextAlign.End,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         // 左下角副标题
         if (item.subtitle.isNotBlank()) {
             Text(
@@ -321,12 +344,17 @@ private fun TextCoverCard(
 /**
  * Windows 8 风格的大字歌曲卡片：无封面时为歌曲专属色块，有封面时以封面铺底并压暗
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MetroSongTile(
     track: Track,
     isCurrent: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    menuExpanded: Boolean = false,
+    onMenuDismiss: (() -> Unit)? = null,
+    menuItems: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val cover by CoverRepository.cover(context, track).collectAsStateWithLifecycle(initialValue = null)
@@ -346,7 +374,7 @@ fun MetroSongTile(
                     Modifier
                 }
             )
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         cover?.let { bitmap ->
             Image(
@@ -400,5 +428,41 @@ fun MetroSongTile(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (menuItems != null) {
+            androidx.compose.material3.DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { onMenuDismiss?.invoke() },
+            ) {
+                menuItems()
+            }
+        }
+    }
+}
+
+/** 绘制的加号图标，与杂志式直角线条语言一致。 */
+@Composable
+fun AddPlusIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 28.dp,
+) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val stroke = 3.dp.toPx()
+        val inset = stroke / 2f
+        val extent = size.minDimension
+        drawLine(
+            color = color,
+            start = Offset(inset, extent / 2f),
+            end = Offset(extent - inset, extent / 2f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Square,
+        )
+        drawLine(
+            color = color,
+            start = Offset(extent / 2f, inset),
+            end = Offset(extent / 2f, extent - inset),
+            strokeWidth = stroke,
+            cap = StrokeCap.Square,
+        )
     }
 }

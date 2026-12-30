@@ -21,24 +21,12 @@ enum class OutputDeviceType {
 }
 
 data class AudioOutputInfo(
-    val deviceName: String = "系统默认",
+    val deviceName: String? = null,
     val deviceType: OutputDeviceType = OutputDeviceType.UNKNOWN,
     val supportedSampleRates: List<Int> = emptyList(),
     val bitPerfectSupported: Boolean = false,
     val preferredMixerRates: List<Int> = emptyList(),
-) {
-    val summary: String
-        get() = buildString {
-            append(deviceName)
-            if (supportedSampleRates.isNotEmpty()) {
-                append(" · 支持 ")
-                append(supportedSampleRates.sorted().joinToString("/") { "${it / 1000}k" })
-            }
-            if (bitPerfectSupported) {
-                append(" · 原生直通")
-            }
-        }
-}
+)
 
 val LocalAudioOutputMonitor = staticCompositionLocalOf<AudioOutputMonitor> {
     error("No AudioOutputMonitor provided")

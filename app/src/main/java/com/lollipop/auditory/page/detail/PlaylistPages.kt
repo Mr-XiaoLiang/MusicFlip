@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.lollipop.auditory.R
 import com.lollipop.auditory.data.store.TrackClickPolicy
 import com.lollipop.auditory.data.CoverRepository
 import com.lollipop.auditory.di.AppContainer
@@ -169,7 +172,7 @@ private fun PlaylistCollectionCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = "${playlist.size} 首",
+            text = pluralStringResource(R.plurals.track_count, playlist.size, playlist.size),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(12.dp),
@@ -202,7 +205,7 @@ private fun AddPlaylistCollectionCard(
             iconSize = 30.dp,
         )
         Text(
-            text = "新建歌单",
+            text = stringResource(R.string.playlist_create),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(12.dp),
@@ -231,17 +234,17 @@ fun PlaylistsDetail(innerPadding: PaddingValues, navController: NavController) {
         ) {
             item {
                 MagazineMasthead(
-                    title = "歌单",
-                    subtitle = "${playlists.size} 个",
+                    title = stringResource(R.string.playlists_title),
+                    subtitle = pluralStringResource(R.plurals.playlist_count, playlists.size, playlists.size),
                     onBack = { navController.popBackStack() },
                     onAction = { showCreate = true },
-                    actionLabel = "新建",
+                    actionLabel = stringResource(R.string.action_new),
                 )
             }
             if (playlists.isEmpty()) {
                 item {
                     Text(
-                        text = "还没有歌单。歌单是用户自定义的曲目合集，可自由命名并组合歌曲、视频及其他来源的内容。",
+                        text = stringResource(R.string.playlists_empty),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -281,17 +284,17 @@ fun PlaylistsDetail(innerPadding: PaddingValues, navController: NavController) {
     if (showCreate) {
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("新建歌单", color = MaterialTheme.colorScheme.onSurface) },
+            title = { Text(stringResource(R.string.playlist_create), color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text("歌单名称", color = MaterialTheme.colorScheme.onSurface) },
+                    label = { Text(stringResource(R.string.playlist_name_label), color = MaterialTheme.colorScheme.onSurface) },
                     singleLine = true,
                 )
             },
             confirmButton = {
-                DialogActionButton("创建") {
+                DialogActionButton(stringResource(R.string.action_create)) {
                     val name = newName.trim()
                     if (name.isNotEmpty()) {
                         AppContainer.appScope.launch {
@@ -303,7 +306,7 @@ fun PlaylistsDetail(innerPadding: PaddingValues, navController: NavController) {
                     }
                 }
             },
-            dismissButton = { DialogActionButton("取消") { showCreate = false } },
+            dismissButton = { DialogActionButton(stringResource(R.string.action_cancel)) { showCreate = false } },
         )
     }
 }
@@ -333,6 +336,8 @@ fun PlaylistDetail(
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val fallbackTitle = stringResource(R.string.playlists_title)
+    val queueSubtitle = pluralStringResource(R.plurals.track_count, playlist?.size ?: 0, playlist?.size ?: 0)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val gutter = magazineGutter(maxWidth)
@@ -348,11 +353,15 @@ fun PlaylistDetail(
         ) {
             item {
                 MagazineMasthead(
-                    title = playlist?.name ?: "歌单",
-                    subtitle = "${playlist?.size ?: 0} 首",
+                    title = playlist?.name ?: fallbackTitle,
+                    subtitle = queueSubtitle,
                     onBack = { navController.popBackStack() },
                     onAction = { manageMode = !manageMode },
-                    actionLabel = if (manageMode) "完成" else "管理",
+                    actionLabel = if (manageMode) {
+                        stringResource(R.string.action_done)
+                    } else {
+                        stringResource(R.string.action_manage)
+                    },
                 )
             }
             item {
@@ -361,14 +370,14 @@ fun PlaylistDetail(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     Text(
-                        text = "添加曲目",
+                        text = stringResource(R.string.playlist_add_tracks),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.clickable { showAdd = true },
                     )
                     Text(
-                        text = "重命名",
+                        text = stringResource(R.string.action_rename),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -378,7 +387,7 @@ fun PlaylistDetail(
                         },
                     )
                     Text(
-                        text = "删除歌单",
+                        text = stringResource(R.string.playlist_delete_title),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -390,7 +399,7 @@ fun PlaylistDetail(
             if (tracks.isEmpty()) {
                 item {
                     Text(
-                        text = "歌单为空，可点击「添加曲目」加入本地歌曲、视频或其他来源的内容。",
+                        text = stringResource(R.string.playlist_empty_hint),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(vertical = 16.dp),
@@ -422,7 +431,7 @@ fun PlaylistDetail(
                             )
                         }
                         Text(
-                            text = "上移",
+                            text = stringResource(R.string.action_move_up),
                             fontSize = 12.sp,
                             modifier = Modifier
                                 .clickable {
@@ -432,7 +441,7 @@ fun PlaylistDetail(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "下移",
+                            text = stringResource(R.string.action_move_down),
                             fontSize = 12.sp,
                             modifier = Modifier
                                 .clickable {
@@ -444,7 +453,7 @@ fun PlaylistDetail(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "移除",
+                            text = stringResource(R.string.action_remove),
                             fontSize = 12.sp,
                             modifier = Modifier
                                 .clickable { AppContainer.appScope.launch { repository.removeTrack(playlistId, track.id) } }
@@ -467,7 +476,7 @@ fun PlaylistDetail(
                                 isCurrent = track.id == playerState.currentTrack?.id,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
-                                    val queue = playlist?.asQueue()
+                                    val queue = playlist?.asQueue(queueSubtitle)
                                     val index = tracks.indexOfFirst { it.id == track.id }
                                     if (queue != null && index >= 0) {
                                         interaction.onClick(
@@ -481,7 +490,7 @@ fun PlaylistDetail(
                                     }
                                 },
                                 onLongClick = {
-                                    playlist?.asQueue()?.let { interaction.onLongClick(track, it) }
+                                    playlist?.asQueue(queueSubtitle)?.let { interaction.onLongClick(track, it) }
                                 },
                                 menuExpanded = interaction.pendingMenu?.first?.id == track.id,
                                 onMenuDismiss = { interaction.onDismissMenu() },
@@ -500,25 +509,26 @@ fun PlaylistDetail(
     }
 
     if (showAdd) {
+        val videoFallbackArtist = stringResource(R.string.section_videos)
         val candidates = when (addTab) {
             0 -> songs.map { it.asTrack() }
-            else -> videos.map { it.asVideoTrack() }
+            else -> videos.map { it.asVideoTrack(videoFallbackArtist) }
         }
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("添加曲目", color = MaterialTheme.colorScheme.onSurface) },
+            title = { Text(stringResource(R.string.playlist_add_tracks), color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(
-                            text = "歌曲 (${songs.size})",
+                            text = stringResource(R.string.playlist_add_tracks_tab_songs, songs.size),
                             fontSize = 14.sp,
                             fontWeight = if (addTab == 0) FontWeight.Bold else FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.clickable { addTab = 0 },
                         )
                         Text(
-                            text = "视频 (${videos.size})",
+                            text = stringResource(R.string.playlist_add_tracks_tab_videos, videos.size),
                             fontSize = 14.sp,
                             fontWeight = if (addTab == 1) FontWeight.Bold else FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -529,7 +539,7 @@ fun PlaylistDetail(
                     LazyColumn(modifier = Modifier.height(320.dp)) {
                         items(candidates, key = { it.id }) { track ->
                             Text(
-                                text = "${track.displayName} · ${track.artist}",
+                                text = stringResource(R.string.track_name_and_artist, track.displayName, track.artist),
                                 fontSize = 14.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -545,24 +555,24 @@ fun PlaylistDetail(
                     }
                 }
             },
-            confirmButton = { DialogActionButton("完成") { showAdd = false } },
+            confirmButton = { DialogActionButton(stringResource(R.string.action_done)) { showAdd = false } },
         )
     }
 
     if (showRename) {
         AlertDialog(
             onDismissRequest = { showRename = false },
-            title = { Text("重命名歌单", color = MaterialTheme.colorScheme.onSurface) },
+            title = { Text(stringResource(R.string.playlist_rename_title), color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 OutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
-                    label = { Text("歌单名称", color = MaterialTheme.colorScheme.onSurface) },
+                    label = { Text(stringResource(R.string.playlist_name_label), color = MaterialTheme.colorScheme.onSurface) },
                     singleLine = true,
                 )
             },
             confirmButton = {
-                DialogActionButton("保存") {
+                DialogActionButton(stringResource(R.string.action_save)) {
                     val name = renameText.trim()
                     if (name.isNotEmpty()) {
                         AppContainer.appScope.launch { repository.rename(playlistId, name) }
@@ -570,23 +580,23 @@ fun PlaylistDetail(
                     showRename = false
                 }
             },
-            dismissButton = { DialogActionButton("取消") { showRename = false } },
+            dismissButton = { DialogActionButton(stringResource(R.string.action_cancel)) { showRename = false } },
         )
     }
 
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("删除歌单", color = MaterialTheme.colorScheme.onSurface) },
+            title = { Text(stringResource(R.string.playlist_delete_title), color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 Text(
-                    text = "确定删除歌单「${playlist?.name.orEmpty()}」吗？歌单内的曲目不会从设备中删除，但该歌单及其排序无法恢复。",
+                    text = stringResource(R.string.playlist_delete_message, playlist?.name.orEmpty()),
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             },
             confirmButton = {
-                DialogActionButton("删除") {
+                DialogActionButton(stringResource(R.string.action_delete)) {
                     showDeleteConfirm = false
                     AppContainer.appScope.launch {
                         repository.delete(playlistId)
@@ -594,7 +604,7 @@ fun PlaylistDetail(
                     }
                 }
             },
-            dismissButton = { DialogActionButton("取消") { showDeleteConfirm = false } },
+            dismissButton = { DialogActionButton(stringResource(R.string.action_cancel)) { showDeleteConfirm = false } },
         )
     }
     interaction.Render()

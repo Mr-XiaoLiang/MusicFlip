@@ -18,4 +18,135 @@
 
     <string name="notification_channel_playback">音频播放的前台通知</string>
     <string name="notification_channel_foreground">前台通知提醒服务</string>
+
+    <!-- 通用操作与占位 -->
+    <string name="action_create">创建</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_save">保存</string>
+    <string name="action_delete">删除</string>
+    <string name="action_done">完成</string>
+    <string name="action_manage">管理</string>
+    <string name="action_rename">重命名</string>
+    <string name="action_clear">清空</string>
+    <string name="action_remove">移除</string>
+    <string name="action_move_up">上移</string>
+    <string name="action_move_down">下移</string>
+    <string name="action_new">新建</string>
+    <string name="action_settings">设置</string>
+    <string name="action_all">全部</string>
+    <string name="placeholder_untitled">未命名</string>
+    <string name="track_name_and_artist">%1$s · %2$s</string>
+
+    <!-- 首页与分区 -->
+    <string name="section_albums">专辑</string>
+    <string name="section_artists">歌手</string>
+    <string name="section_playlists">歌单</string>
+    <string name="section_videos">视频</string>
+    <string name="section_songs">歌曲</string>
+    <string name="queue_local_title">本地歌曲</string>
+    <string name="queue_empty_title">空队列</string>
+
+    <plurals name="home_subtitle">
+        <item quantity="one">本地曲库 · %1$d 首</item>
+        <item quantity="other">本地曲库 · %1$d 首</item>
+    </plurals>
+
+    <plurals name="track_count">
+        <item quantity="one">%1$d 首</item>
+        <item quantity="other">%1$d 首</item>
+    </plurals>
+
+    <plurals name="playlist_count">
+        <item quantity="one">%1$d 个</item>
+        <item quantity="other">%1$d 个</item>
+    </plurals>
+
+    <plurals name="songs_tap_to_play">
+        <item quantity="one">%1$d 首 · 点击直接播放</item>
+        <item quantity="other">%1$d 首 · 点击直接播放</item>
+    </plurals>
+
+    <!-- 详情页 -->
+    <string name="detail_songs_title">全部歌曲</string>
+    <string name="unknown_album">未知专辑</string>
+    <string name="unknown_artist">未知歌手</string>
+
+    <!-- 歌单 -->
+    <string name="playlists_title">歌单</string>
+    <string name="playlists_empty">还没有歌单。歌单是用户自定义的曲目合集，可自由命名并组合歌曲、视频及其他来源的内容。</string>
+    <string name="playlist_create">新建歌单</string>
+    <string name="playlist_name_label">歌单名称</string>
+    <string name="playlist_rename_title">重命名歌单</string>
+    <string name="playlist_delete_title">删除歌单</string>
+    <string name="playlist_delete_message">确定删除歌单「%1$s」吗？歌单内的曲目不会从设备中删除，但该歌单及其排序无法恢复。</string>
+    <string name="playlist_empty_hint">歌单为空，可点击「添加曲目」加入本地歌曲、视频或其他来源的内容。</string>
+    <string name="playlist_add_tracks">添加曲目</string>
+    <string name="playlist_add_tracks_tab_songs">歌曲 (%1$d)</string>
+    <string name="playlist_add_tracks_tab_videos">视频 (%1$d)</string>
+
+    <plurals name="playlist_choice_with_count">
+        <item quantity="one">%1$s（%2$d 首）</item>
+        <item quantity="other">%1$s（%2$d 首）</item>
+    </plurals>
+
+    <!-- 播放与队列 -->
+    <string name="player_empty_hint">选择曲目开始播放</string>
+    <string name="player_empty_full_hint">选择一首歌曲开始播放</string>
+    <string name="play_mode_sequential">顺序</string>
+    <string name="play_mode_shuffle">随机</string>
+    <string name="play_mode_repeat_one">单曲循环</string>
+    <string name="play_mode_repeat_all">列表循环</string>
+    <string name="queue_title_format">播放队列 · %1$s</string>
+    <string name="queue_current_prefix">正在播放 · %1$s</string>
+    <string name="queue_save_dialog_title">保存当前队列为歌单</string>
+    <string name="queue_clear_dialog_title">清空播放队列</string>
+    <string name="queue_clear_dialog_message">确定清空当前播放队列吗？歌单与本地文件不受影响，但队列顺序需要重新添加。</string>
+
+    <string name="menu_play_now">立即播放</string>
+    <string name="menu_play_next">下一首播放</string>
+    <string name="menu_add_to_queue">加入队尾</string>
+    <string name="menu_add_to_playlist">加入歌单</string>
+
+    <string name="playlist_dialog_title">加入歌单</string>
+    <string name="playlist_dialog_empty">还没有歌单，可在下方新建一个歌单。</string>
+    <string name="playlist_dialog_choose">选择已有歌单</string>
+    <string name="playlist_dialog_create_and_add">新建并加入</string>
+
+    <!-- 设置 -->
+    <string name="settings_section_playback">播放行为</string>
+    <string name="settings_click_policy_title">曲目点击行为</string>
+    <string name="settings_click_policy_summary">设置点击曲目后的默认操作；长按曲目可显式选择立即播放、下一首播放、加入队尾或加入歌单。</string>
+    <string name="settings_click_policy_replace">替换当前队列</string>
+    <string name="settings_click_policy_enqueue">加入当前队列</string>
+
+    <string name="settings_section_output">音质与输出</string>
+    <string name="output_device_default">系统默认</string>
+    <string name="output_summary_supports">支持 %1$s</string>
+    <string name="output_summary_bit_perfect">原生直通</string>
+    <string name="output_status_unknown_rate">当前曲目采样率未知</string>
+    <string name="output_status_bit_perfect">原生直通 · %1$dk</string>
+    <string name="output_status_bit_perfect_resample">支持原生直通 · 当前曲目 %1$dk 需重采样</string>
+    <string name="output_status_system_mix">当前曲目 %1$dk · 经系统混音输出</string>
+    <string name="output_fallback_disabled">输出通路 %1$s 尚未启用，已回退标准输出</string>
+    <string name="settings_offload_title">音频卸载</string>
+    <string name="settings_offload_summary">兼容设备上由硬件承担解码，熄屏长时间播放更省电</string>
+    <string name="settings_gapless_title">无缝切歌约束</string>
+    <string name="settings_gapless_summary">默认开启以保证切歌无缝；关闭后放宽卸载条件以扩大省电覆盖</string>
+
+    <string name="settings_section_appearance">界面外观</string>
+    <string name="settings_full_cover_title">无遮罩完整封面</string>
+    <string name="settings_full_cover_summary">开启后播放页以完整形状展示封面，关闭则使用随机杂志遮罩</string>
+
+    <string name="settings_section_language">语言</string>
+    <string name="settings_language_title">界面语言</string>
+    <string name="settings_language_summary">选择应用界面的显示语言，默认跟随系统语言。</string>
+    <string name="language_follow_system">跟随系统</string>
+    <string name="language_simplified_chinese">简体中文</string>
+    <string name="language_english">English</string>
+
+    <string name="settings_section_about">关于</string>
+    <string name="settings_about_title">关于 MusicFlip</string>
+    <string name="settings_about_summary">版本与应用说明</string>
+    <string name="about_title">关于</string>
+    <string name="about_description">MusicFlip 是一款以杂志式排版与手势操作为核心的本地音乐播放器。</string>
 </resources>

@@ -10,10 +10,10 @@ data class Playlist(
 ) {
     val size: Int get() = tracks.size
 
-    fun asQueue(): PlayQueue = PlayQueue(
+    fun asQueue(subtitle: String): PlayQueue = PlayQueue(
         id = id,
         title = name,
-        subtitle = "$size 首",
+        subtitle = subtitle,
         tracks = tracks,
     )
 }

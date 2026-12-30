@@ -13,14 +13,23 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.lollipop.auditory.audio.AudioControllerDelegate
 import com.lollipop.auditory.audio.LocalAudioController
 import com.lollipop.auditory.base.AuditoryBasicActivity
+import com.lollipop.auditory.data.store.AppLanguage
+import com.lollipop.auditory.data.store.AppLocaleResolver
+import com.lollipop.auditory.di.AppContainer
+import com.lollipop.auditory.R
 import com.lollipop.auditory.library.LocalLibraryRegistry
 import com.lollipop.auditory.library.LibraryRegistry
 import com.lollipop.auditory.library.PlayQueue
@@ -58,17 +67,32 @@ class MainActivity : AuditoryBasicActivity() {
         super.onCreate(savedInstanceState)
         permissionLauncher.onCreate()
         setContent {
-            val registry = remember { LibraryRegistry() }
-            MediaFlowTheme {
-                CompositionLocalProvider(
-                    LocalAudioViewModel provides model.audio,
-                    LocalPermissionLauncher provides permissionLauncher.delegate,
-                    LocalAudioController provides audioController.controller,
-                    LocalPlayerController provides audioController.controller,
-                    LocalLibraryRegistry provides registry,
-                    LocalAudioOutputMonitor provides audioOutputMonitor,
-                ) {
-                    Content()
+            val language by AppContainer.get().locale.language
+                .collectAsStateWithLifecycle(initialValue = AppLanguage.SYSTEM)
+            val baseContext = LocalContext.current
+            val localizedContext = remember(baseContext, language) {
+                AppLocaleResolver.wrap(baseContext, language)
+            }
+            val localizedConfiguration = remember(localizedContext) {
+                localizedContext.resources.configuration
+            }
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfiguration,
+                LocalResources provides localizedContext.resources,
+            ) {
+                val registry = remember(localizedContext) { LibraryRegistry(localizedContext) }
+                MediaFlowTheme {
+                    CompositionLocalProvider(
+                        LocalAudioViewModel provides model.audio,
+                        LocalPermissionLauncher provides permissionLauncher.delegate,
+                        LocalAudioController provides audioController.controller,
+                        LocalPlayerController provides audioController.controller,
+                        LocalLibraryRegistry provides registry,
+                        LocalAudioOutputMonitor provides audioOutputMonitor,
+                    ) {
+                        Content()
+                    }
                 }
             }
         }
@@ -90,16 +114,18 @@ class MainActivity : AuditoryBasicActivity() {
         val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
         val videos by VideoRepository.videos.collectAsStateWithLifecycle()
         val localLibrary = LocalLibraryRegistry.current.get("local")
-        val context = androidx.compose.ui.platform.LocalContext.current
-        androidx.compose.runtime.LaunchedEffect(Unit) {
+        val context = LocalContext.current
+        val localQueueTitle = stringResource(R.string.queue_local_title)
+        val videoFallbackArtist = stringResource(R.string.section_videos)
+        LaunchedEffect(Unit) {
             VideoRepository.refresh(context.applicationContext)
         }
-        androidx.compose.runtime.LaunchedEffect(songs, videos, localLibrary) {
+        LaunchedEffect(songs, videos, localLibrary, localQueueTitle, videoFallbackArtist) {
             val nextQueue = localLibrary?.queue(
                 com.lollipop.auditory.library.QueueRequest("local", "all")
-            ) ?: PlayQueue("local/all", "Local")
+            ) ?: PlayQueue("local/all", localQueueTitle)
             PlayerStateRepository.publishCatalog(
-                nextQueue.tracks + videos.map { it.asVideoTrack() }
+                nextQueue.tracks + videos.map { it.asVideoTrack(videoFallbackArtist) }
             )
         }
         val navController = rememberNavController()

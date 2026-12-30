@@ -24,11 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.lollipop.auditory.R
 import com.lollipop.auditory.data.store.TrackClickPolicy
 import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.LocalLibraryRegistry
@@ -70,11 +73,17 @@ fun HomePage(
     val policy by AppContainer.get().settings.trackClickPolicy
         .collectAsStateWithLifecycle(TrackClickPolicy.REPLACE)
     val interaction = rememberTrackInteractionState()
-    val localQueue = remember(songs) {
-        PlayQueue("local/all", "Local", tracks = songs.map { it.asTrack() })
+    val localQueueTitle = stringResource(R.string.queue_local_title)
+    val videoSectionTitle = stringResource(R.string.section_videos)
+    val localQueue = remember(songs, localQueueTitle) {
+        PlayQueue("local/all", localQueueTitle, tracks = songs.map { it.asTrack() })
     }
-    val videoQueue = remember(videos) {
-        PlayQueue("video/all", "视频", tracks = videos.map { it.asVideoTrack() })
+    val videoQueue = remember(videos, videoSectionTitle) {
+        PlayQueue(
+            "video/all",
+            videoSectionTitle,
+            tracks = videos.map { it.asVideoTrack(videoSectionTitle) },
+        )
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -95,15 +104,15 @@ fun HomePage(
         ) {
             item {
                 MagazineMasthead(
-                    title = "MUSIC FLIP",
-                    subtitle = "本地曲库 · ${songs.size} 首",
+                    title = stringResource(R.string.home_title),
+                    subtitle = pluralStringResource(R.plurals.home_subtitle, songs.size, songs.size),
                     onAction = { navController.navigate(AppRoute.SETTINGS) },
                 )
             }
 
             item {
                 Spacer(modifier = Modifier.height(24.dp))
-                MagazineSectionTitle(title = "专辑")
+                MagazineSectionTitle(title = stringResource(R.string.section_albums))
             }
             item {
                 val albums = songs.groupBy { it.albumId }
@@ -132,7 +141,7 @@ fun HomePage(
 
             item {
                 Spacer(modifier = Modifier.height(24.dp))
-                MagazineSectionTitle(title = "歌手")
+                MagazineSectionTitle(title = stringResource(R.string.section_artists))
             }
             item {
                 val artists = songs.groupBy { it.artistId }
@@ -159,8 +168,8 @@ fun HomePage(
             item {
                 Spacer(modifier = Modifier.height(24.dp))
                 MagazineSectionTitle(
-                    title = "歌单",
-                    actionLabel = "全部",
+                    title = stringResource(R.string.section_playlists),
+                    actionLabel = stringResource(R.string.action_all),
                     onAction = { navController.navigate(AppRoute.PLAYLISTS) },
                 )
             }
@@ -168,17 +177,18 @@ fun HomePage(
                 val addKey = "__add_playlist__"
                 MagazineCardRail(
                     items = playlists.map { playlist ->
+                        val countText = pluralStringResource(R.plurals.track_count, playlist.size, playlist.size)
                         MagazineCardItem(
                             key = playlist.id,
                             title = playlist.name,
-                            subtitle = "${playlist.size} 首",
+                            subtitle = countText,
                             seed = playlist.id.hashCode(),
                             track = playlist.tracks.firstOrNull { it.artworkKey != null },
                         )
                     } + MagazineCardItem(
                         key = addKey,
                         title = "",
-                        subtitle = "新建歌单",
+                        subtitle = stringResource(R.string.playlist_create),
                         seed = addKey.hashCode(),
                         isAddAction = true,
                     ),
@@ -196,7 +206,7 @@ fun HomePage(
             if (videoQueue.tracks.isNotEmpty()) {
                 item {
                     Spacer(modifier = Modifier.height(24.dp))
-                    MagazineSectionTitle(title = "视频")
+                    MagazineSectionTitle(title = videoSectionTitle)
                 }
                 item {
                     MagazineCardRail(
@@ -222,8 +232,8 @@ fun HomePage(
             item {
                 Spacer(modifier = Modifier.height(24.dp))
                 MagazineSectionTitle(
-                    title = "歌曲",
-                    actionLabel = "全部",
+                    title = stringResource(R.string.section_songs),
+                    actionLabel = stringResource(R.string.action_all),
                     onAction = { navController.navigate(AppRoute.SONGS) },
                 )
             }
@@ -276,12 +286,12 @@ fun HomePage(
     if (showCreatePlaylist) {
         AlertDialog(
             onDismissRequest = { showCreatePlaylist = false },
-            title = { Text("新建歌单", color = MaterialTheme.colorScheme.onSurface) },
+            title = { Text(stringResource(R.string.playlist_create), color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 OutlinedTextField(
                     value = newPlaylistName,
                     onValueChange = { newPlaylistName = it },
-                    label = { Text("歌单名称", color = MaterialTheme.colorScheme.onSurface) },
+                    label = { Text(stringResource(R.string.playlist_name_label), color = MaterialTheme.colorScheme.onSurface) },
                     singleLine = true,
                 )
             },
@@ -297,12 +307,20 @@ fun HomePage(
                         }
                     }
                 }) {
-                    Text("创建", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    Text(
+                        stringResource(R.string.action_create),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCreatePlaylist = false }) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    Text(
+                        stringResource(R.string.action_cancel),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             },
         )

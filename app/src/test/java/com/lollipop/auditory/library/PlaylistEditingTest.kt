@@ -64,11 +64,11 @@ class PlaylistEditingTest {
             tracks = listOf(track("a"), track("b")),
         )
 
-        val queue = playlist.asQueue()
+        val queue = playlist.asQueue("2 tracks")
 
         assertEquals("playlist://1", queue.id)
         assertEquals("夜间", queue.title)
-        assertEquals("2 首", queue.subtitle)
+        assertEquals("2 tracks", queue.subtitle)
         assertEquals(playlist.tracks, queue.tracks)
     }
 }

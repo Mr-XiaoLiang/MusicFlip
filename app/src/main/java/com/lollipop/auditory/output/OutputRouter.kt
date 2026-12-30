@@ -1,6 +1,7 @@
 package com.lollipop.auditory.output
 
 import android.content.Context
+import com.lollipop.auditory.R
 import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.player.state.PlayerStateRepository
 
@@ -18,14 +19,14 @@ object OutputRouter {
             OutputRouteKind.NETWORK,
             -> StandardAudioOutput(
                 context = context,
-                fallbackReason = "输出通路 ${kind.name} 尚未启用，已回退标准输出",
+                fallbackReason = context.getString(R.string.output_fallback_disabled, kind.name),
             )
         }
     }
 
     /** 从当前已发布曲目目录构建默认队列，供输出初始化使用。 */
     fun defaultQueue(): PlayQueue {
-        return PlayQueue("local/all", "Local", tracks = PlayerStateRepository.catalog.value.values.toList())
+        return PlayQueue("local/all", "", tracks = PlayerStateRepository.catalog.value.values.toList())
     }
 
 }

@@ -1,5 +1,6 @@
 package com.lollipop.auditory.library
 
+import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.lollipop.auditory.di.AppContainer
 
@@ -8,9 +9,10 @@ val LocalLibraryRegistry = staticCompositionLocalOf<LibraryRegistry> {
 }
 
 class LibraryRegistry(
+    context: Context,
     libraries: List<MusicLibrary> = listOf(
-        LocalMediaLibrary(),
-        PlaylistLibrary(AppContainer.get().playlistRepository),
+        LocalMediaLibrary(context),
+        PlaylistLibrary(AppContainer.get().playlistRepository, context),
     ),
 ) {
     private val librariesById = libraries.associateBy { it.sourceId }

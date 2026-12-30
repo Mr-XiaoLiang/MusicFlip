@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.lollipop.auditory.data.db.MusicDatabase
 import com.lollipop.auditory.data.db.RoomPlaylistRepository
+import com.lollipop.auditory.data.store.AppLocaleStore
 import com.lollipop.auditory.data.store.SettingsStore
 import com.lollipop.auditory.library.PlaylistRepository
 import kotlinx.coroutines.CoroutineScope
@@ -27,9 +28,11 @@ object AppContainer {
             val database = Room.databaseBuilder(appContext, MusicDatabase::class.java, "musicflip.db")
                 .fallbackToDestructiveMigration()
                 .build()
+            val settings = SettingsStore(appContext)
             instance = Container(
                 database = database,
-                settings = SettingsStore(appContext),
+                settings = settings,
+                locale = AppLocaleStore(settings),
                 playlistRepository = RoomPlaylistRepository(database),
             )
         }
@@ -40,6 +43,7 @@ object AppContainer {
     data class Container(
         val database: MusicDatabase,
         val settings: SettingsStore,
+        val locale: AppLocaleStore,
         val playlistRepository: PlaylistRepository,
     )
 

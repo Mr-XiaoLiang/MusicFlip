@@ -57,7 +57,7 @@ class AudioService : MediaSessionService() {
     private var output: AudioOutput? = null
     private val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private var queueMeta = PlayQueue("local/all", "Local")
+    private var queueMeta = PlayQueue("local/all", "")
     private var originalTracks: List<Track> = emptyList()
     private var playMode: PlayMode = PlayMode.SEQUENTIAL
     private var gaplessOffloadEnabled: Boolean = true

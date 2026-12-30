@@ -73,6 +73,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -333,7 +334,7 @@ private fun MiniPlayerBar(
         ) {
             if (queue.tracks.isEmpty()) {
                 Text(
-                    text = "选择曲目开始播放",
+                    text = stringResource(R.string.player_empty_hint),
                     modifier = Modifier.padding(horizontal = 16.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -505,7 +506,7 @@ private fun FullPlayerEmptyHint() {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "选择一首歌曲开始播放",
+            text = stringResource(R.string.player_empty_full_hint),
             fontFamily = NotoVariableFontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 18.sp,
@@ -558,18 +559,19 @@ private fun QueuePanel(
         ) {
             item {
                 val modeLabel = when (playMode) {
-                    PlayMode.SEQUENTIAL -> "顺序"
-                    PlayMode.SHUFFLE -> "随机"
-                    PlayMode.REPEAT_ONE -> "单曲循环"
-                    PlayMode.REPEAT_ALL -> "列表循环"
+                    PlayMode.SEQUENTIAL -> stringResource(R.string.play_mode_sequential)
+                    PlayMode.SHUFFLE -> stringResource(R.string.play_mode_shuffle)
+                    PlayMode.REPEAT_ONE -> stringResource(R.string.play_mode_repeat_one)
+                    PlayMode.REPEAT_ALL -> stringResource(R.string.play_mode_repeat_all)
                 }
+                val queueTitle = queue.title.ifBlank { stringResource(R.string.queue_empty_title) }
                 Row(
                     modifier = Modifier.padding(horizontal = startInset + 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "播放队列 · ${queue.title}",
+                            text = stringResource(R.string.queue_title_format, queueTitle),
                             fontFamily = NotoVariableFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
@@ -597,7 +599,7 @@ private fun QueuePanel(
                             .padding(8.dp),
                     )
                     Text(
-                        text = "保存",
+                        text = stringResource(R.string.action_save),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
@@ -608,7 +610,7 @@ private fun QueuePanel(
                             .padding(8.dp),
                     )
                     Text(
-                        text = "清空",
+                        text = stringResource(R.string.action_clear),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
@@ -660,12 +662,12 @@ private fun QueuePanel(
         if (showSave) {
             AlertDialog(
                 onDismissRequest = { showSave = false },
-                title = { Text("保存当前队列为歌单", color = MaterialTheme.colorScheme.onSurface) },
+                title = { Text(stringResource(R.string.queue_save_dialog_title), color = MaterialTheme.colorScheme.onSurface) },
                 text = {
                     OutlinedTextField(
                         value = saveName,
                         onValueChange = { saveName = it },
-                        label = { Text("歌单名称", color = MaterialTheme.colorScheme.onSurface) },
+                        label = { Text(stringResource(R.string.playlist_name_label), color = MaterialTheme.colorScheme.onSurface) },
                         singleLine = true,
                     )
                 },
@@ -677,12 +679,20 @@ private fun QueuePanel(
                         }
                         showSave = false
                     }) {
-                        Text("保存", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                        Text(
+                            stringResource(R.string.action_save),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showSave = false }) {
-                        Text("取消", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                        Text(
+                            stringResource(R.string.action_cancel),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 },
             )
@@ -690,10 +700,10 @@ private fun QueuePanel(
         if (showClearConfirm) {
             AlertDialog(
                 onDismissRequest = { showClearConfirm = false },
-                title = { Text("清空播放队列", color = MaterialTheme.colorScheme.onSurface) },
+                title = { Text(stringResource(R.string.queue_clear_dialog_title), color = MaterialTheme.colorScheme.onSurface) },
                 text = {
                     Text(
-                        text = "确定清空当前播放队列吗？歌单与本地文件不受影响，但队列顺序需要重新添加。",
+                        text = stringResource(R.string.queue_clear_dialog_message),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -703,12 +713,20 @@ private fun QueuePanel(
                         showClearConfirm = false
                         controller.send(PlayerCommand.ClearQueue)
                     }) {
-                        Text("清空", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                        Text(
+                            stringResource(R.string.action_clear),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showClearConfirm = false }) {
-                        Text("取消", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                        Text(
+                            stringResource(R.string.action_cancel),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 },
             )
@@ -770,7 +788,7 @@ private fun QueueItemRow(
             contentAlignment = Alignment.CenterEnd,
         ) {
             Text(
-                text = "移除",
+                text = stringResource(R.string.action_remove),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -898,7 +916,11 @@ private fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (isCurrent) "当前 · ${track.artist}" else track.artist,
+                    text = if (isCurrent) {
+                        stringResource(R.string.queue_current_prefix, track.artist)
+                    } else {
+                        track.artist
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -921,12 +943,24 @@ private fun TrackRow(
             onDismissRequest = onMenuDismiss,
         ) {
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text("下一首播放", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface) },
+                text = {
+                    Text(
+                        stringResource(R.string.menu_play_next),
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
                 onClick = { onMenuDismiss(); onPlayNext() },
             )
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text("加入歌单", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface) },
+                text = {
+                    Text(
+                        stringResource(R.string.menu_add_to_playlist),
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
                 onClick = { onMenuDismiss(); onAddToPlaylist() },
             )
         }

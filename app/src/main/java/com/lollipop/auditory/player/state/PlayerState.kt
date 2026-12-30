@@ -4,7 +4,7 @@ import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.library.Track
 
 data class PlayerState(
-    val queue: PlayQueue = PlayQueue("local/all", "Local"),
+    val queue: PlayQueue = PlayQueue("local/all", ""),
     val currentIndex: Int = 0,
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,

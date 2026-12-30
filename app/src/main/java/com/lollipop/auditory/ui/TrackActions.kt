@@ -21,9 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lollipop.auditory.R
 import com.lollipop.auditory.data.store.TrackClickPolicy
 import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.PlayQueue
@@ -110,10 +113,10 @@ fun performTrackAction(
 @Composable
 fun TrackActionMenuItems(onAction: (TrackAction) -> Unit) {
     val labels = listOf(
-        TrackAction.PLAY to "立即播放",
-        TrackAction.PLAY_NEXT to "下一首播放",
-        TrackAction.ADD_TO_QUEUE to "加入队尾",
-        TrackAction.ADD_TO_PLAYLIST to "加入歌单",
+        TrackAction.PLAY to stringResource(R.string.menu_play_now),
+        TrackAction.PLAY_NEXT to stringResource(R.string.menu_play_next),
+        TrackAction.ADD_TO_QUEUE to stringResource(R.string.menu_add_to_queue),
+        TrackAction.ADD_TO_PLAYLIST to stringResource(R.string.menu_add_to_playlist),
     )
     labels.forEachIndexed { index, (action, label) ->
         if (index > 0) {
@@ -142,18 +145,18 @@ fun AddToPlaylistDialog(
     var newName by remember { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("加入歌单", color = MaterialTheme.colorScheme.onSurface) },
+        title = { Text(stringResource(R.string.playlist_dialog_title), color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column {
                 if (playlists.isEmpty()) {
                     Text(
-                        text = "还没有歌单，可在下方新建一个歌单。",
+                        text = stringResource(R.string.playlist_dialog_empty),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 } else {
                     Text(
-                        text = "选择已有歌单",
+                        text = stringResource(R.string.playlist_dialog_choose),
                         fontSize = 12.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -162,7 +165,12 @@ fun AddToPlaylistDialog(
                     LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
                         items(playlists, key = { it.id }) { playlist ->
                             Text(
-                                text = "${playlist.name}（${playlist.size} 首）",
+                                text = pluralStringResource(
+                                    R.plurals.playlist_choice_with_count,
+                                    playlist.size,
+                                    playlist.name,
+                                    playlist.size,
+                                ),
                                 fontSize = 15.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
@@ -189,7 +197,7 @@ fun AddToPlaylistDialog(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "新建歌单",
+                    text = stringResource(R.string.playlist_create),
                     fontSize = 12.sp,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -198,7 +206,7 @@ fun AddToPlaylistDialog(
                 androidx.compose.material3.OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text("歌单名称", color = MaterialTheme.colorScheme.onSurface) },
+                    label = { Text(stringResource(R.string.playlist_name_label), color = MaterialTheme.colorScheme.onSurface) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -212,12 +220,12 @@ fun AddToPlaylistDialog(
                     onDismiss()
                 }
             }) {
-                Text("新建并加入", color = MaterialTheme.colorScheme.onSurface)
+                Text(stringResource(R.string.playlist_dialog_create_and_add), color = MaterialTheme.colorScheme.onSurface)
             }
         },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = onDismiss) {
-                Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurface)
             }
         },
     )

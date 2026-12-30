@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lollipop.auditory.R
 import com.lollipop.auditory.data.CoverRepository
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.ui.MonetColor.getOnColor
@@ -79,7 +81,7 @@ fun MagazineMasthead(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     onAction: (() -> Unit)? = null,
-    actionLabel: String = "设置",
+    actionLabel: String = stringResource(R.string.action_settings),
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         HorizontalDivider(
@@ -306,7 +308,7 @@ private fun TextCoverCard(
             )
         } else {
             Text(
-                text = item.title.ifBlank { "未命名" },
+                text = item.title.ifBlank { stringResource(R.string.placeholder_untitled) },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),

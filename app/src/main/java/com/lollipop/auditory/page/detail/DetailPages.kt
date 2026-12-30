@@ -25,16 +25,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.lollipop.auditory.R
+import com.lollipop.auditory.data.store.AppLanguage
 import com.lollipop.auditory.data.store.SettingsStore
 import com.lollipop.auditory.data.store.TrackClickPolicy
 import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.library.asTrack
+import com.lollipop.auditory.player.audio.AudioOutputInfo
 import com.lollipop.auditory.player.audio.LocalAudioOutputMonitor
 import com.lollipop.auditory.player.state.LocalPlayerController
 import com.lollipop.auditory.player.state.PlayerCommand
@@ -149,11 +154,13 @@ fun SongsDetail(innerPadding: PaddingValues, navController: NavController) {
     val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
     val controller = LocalPlayerController.current
     val playerState by controller.state.collectAsStateWithLifecycle()
-    val queue = PlayQueue("local/all", "全部歌曲", tracks = songs.map { it.asTrack() })
+    val title = stringResource(R.string.detail_songs_title)
+    val subtitle = pluralStringResource(R.plurals.songs_tap_to_play, songs.size, songs.size)
+    val queue = PlayQueue("local/all", title, tracks = songs.map { it.asTrack() })
     TrackListColumn(
         innerPadding = innerPadding,
-        title = "全部歌曲",
-        subtitle = "${songs.size} 首 · 点击直接播放",
+        title = title,
+        subtitle = subtitle,
         navController = navController,
         queue = queue,
         currentTrackId = playerState.currentTrack?.id,
@@ -167,13 +174,15 @@ fun AlbumDetail(innerPadding: PaddingValues, navController: NavController, album
     val controller = LocalPlayerController.current
     val playerState by controller.state.collectAsStateWithLifecycle()
     val filtered = songs.filter { it.albumId == albumId }
-    val title = filtered.firstOrNull()?.album.ifNullOrBlank { "未知专辑" }
+    val unknownAlbum = stringResource(R.string.unknown_album)
+    val title = filtered.firstOrNull()?.album.ifNullOrBlank { unknownAlbum }
     val artist = filtered.firstOrNull()?.artist.orEmpty()
+    val countText = pluralStringResource(R.plurals.track_count, filtered.size, filtered.size)
     val queue = PlayQueue("local/album/$albumId", title, artist, filtered.map { it.asTrack() })
     TrackListColumn(
         innerPadding = innerPadding,
         title = title,
-        subtitle = listOf(artist, "${filtered.size} 首").filter { it.isNotBlank() }.joinToString(" · "),
+        subtitle = listOf(artist, countText).filter { it.isNotBlank() }.joinToString(" · "),
         navController = navController,
         queue = queue,
         currentTrackId = playerState.currentTrack?.id,
@@ -187,12 +196,13 @@ fun ArtistsDetail(innerPadding: PaddingValues, navController: NavController, art
     val controller = LocalPlayerController.current
     val playerState by controller.state.collectAsStateWithLifecycle()
     val filtered = songs.filter { it.artistId == artistId }
-    val title = filtered.firstOrNull()?.artist.ifNullOrBlank { "未知歌手" }
+    val unknownArtist = stringResource(R.string.unknown_artist)
+    val title = filtered.firstOrNull()?.artist.ifNullOrBlank { unknownArtist }
     val queue = PlayQueue("local/artist/$artistId", title, "", filtered.map { it.asTrack() })
     TrackListColumn(
         innerPadding = innerPadding,
         title = title,
-        subtitle = "${filtered.size} 首",
+        subtitle = pluralStringResource(R.plurals.track_count, filtered.size, filtered.size),
         navController = navController,
         queue = queue,
         currentTrackId = playerState.currentTrack?.id,
@@ -227,11 +237,27 @@ private fun SettingsSectionHeader(title: String) {
 }
 
 @Composable
+private fun audioOutputSummary(info: AudioOutputInfo): String {
+    val parts = mutableListOf<String>()
+    parts.add(info.deviceName ?: stringResource(R.string.output_device_default))
+    if (info.supportedSampleRates.isNotEmpty()) {
+        val rates = info.supportedSampleRates.sorted().joinToString("/") { "${it / 1000}k" }
+        parts.add(stringResource(R.string.output_summary_supports, rates))
+    }
+    if (info.bitPerfectSupported) {
+        parts.add(stringResource(R.string.output_summary_bit_perfect))
+    }
+    return parts.joinToString(" · ")
+}
+
+@Composable
 fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
     val controller = LocalPlayerController.current
     val playerState by controller.state.collectAsStateWithLifecycle()
     val outputInfo by LocalAudioOutputMonitor.current.info.collectAsStateWithLifecycle()
     val settings = AppContainer.get().settings
+    val localeStore = AppContainer.get().locale
+    val language by localeStore.language.collectAsStateWithLifecycle(AppLanguage.SYSTEM)
     val policy by settings.trackClickPolicy.collectAsStateWithLifecycle(TrackClickPolicy.REPLACE)
     val maskEnabled by settings.maskEnabled.collectAsStateWithLifecycle(SettingsStore.Defaults.MASK_ENABLED)
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -254,13 +280,13 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
         ) {
             item {
                 MagazineMasthead(
-                    title = "设置",
+                    title = stringResource(R.string.action_settings),
                     onBack = { navController.popBackStack() },
                 )
             }
 
             item {
-                SettingsSectionHeader("播放行为")
+                SettingsSectionHeader(stringResource(R.string.settings_section_playback))
             }
             PreferencesGroupLazy {
                 Column(
@@ -269,7 +295,7 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                         .padding(horizontal = 4.dp, vertical = 12.dp),
                 ) {
                     Text(
-                        text = "曲目点击行为",
+                        text = stringResource(R.string.settings_click_policy_title),
                         fontFamily = NotoVariableFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
@@ -277,47 +303,69 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "设置点击曲目后的默认操作；长按曲目可显式选择立即播放、下一首播放、加入队尾或加入歌单。",
+                        text = stringResource(R.string.settings_click_policy_summary),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp),
+                    ) {
                         listOf(
-                            TrackClickPolicy.REPLACE to "替换当前队列",
-                            TrackClickPolicy.ENQUEUE to "加入当前队列",
+                            TrackClickPolicy.REPLACE to stringResource(R.string.settings_click_policy_replace),
+                            TrackClickPolicy.ENQUEUE to stringResource(R.string.settings_click_policy_enqueue),
                         ).forEach { (option, label) ->
-                            Text(
-                                text = if (policy == option) "■ $label" else "□ $label",
-                                fontSize = 14.sp,
-                                fontWeight = if (policy == option) FontWeight.Bold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface,
+                            val selected = policy == option
+                            Row(
                                 modifier = Modifier
+                                    .weight(1f)
                                     .clickable {
                                         AppContainer.appScope.launch { settings.setTrackClickPolicy(option) }
                                     }
                                     .padding(vertical = 6.dp),
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (selected) "■" else "□",
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = label,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }
             }
 
             item {
-                SettingsSectionHeader("音质与输出")
+                SettingsSectionHeader(stringResource(R.string.settings_section_output))
             }
             item {
                 val trackRate = playerState.currentTrack?.sampleRate ?: 0
                 val matched = trackRate > 0 && outputInfo.preferredMixerRates.contains(trackRate)
                 val status = when {
-                    trackRate <= 0 -> "当前曲目采样率未知"
-                    outputInfo.bitPerfectSupported && matched -> "原生直通 · ${trackRate / 1000}k"
-                    outputInfo.bitPerfectSupported -> "支持原生直通 · 当前曲目 ${trackRate / 1000}k 需重采样"
-                    else -> "当前曲目 ${trackRate / 1000}k · 经系统混音输出"
+                    trackRate <= 0 -> stringResource(R.string.output_status_unknown_rate)
+                    outputInfo.bitPerfectSupported && matched -> stringResource(
+                        R.string.output_status_bit_perfect,
+                        trackRate / 1000,
+                    )
+                    outputInfo.bitPerfectSupported -> stringResource(
+                        R.string.output_status_bit_perfect_resample,
+                        trackRate / 1000,
+                    )
+                    else -> stringResource(R.string.output_status_system_mix, trackRate / 1000)
                 }
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                     Text(
-                        text = outputInfo.summary,
+                        text = audioOutputSummary(outputInfo),
                         fontFamily = NotoVariableFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
@@ -333,8 +381,8 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
             }
             PreferencesGroupLazy {
                 PreferencesSwitch(
-                    name = "音频卸载",
-                    summary = "兼容设备上由硬件承担解码，熄屏长时间播放更省电",
+                    name = stringResource(R.string.settings_offload_title),
+                    summary = stringResource(R.string.settings_offload_summary),
                     isChecked = playerState.offloadEnabled,
                     onCheckedChange = { enabled ->
                         controller.send(PlayerCommand.SetOffloadEnabled(enabled))
@@ -343,8 +391,8 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                 )
                 PreferencesDivider()
                 PreferencesSwitch(
-                    name = "无缝切歌约束",
-                    summary = "默认开启以保证切歌无缝；关闭后放宽卸载条件以扩大省电覆盖",
+                    name = stringResource(R.string.settings_gapless_title),
+                    summary = stringResource(R.string.settings_gapless_summary),
                     isChecked = playerState.gaplessOffloadEnabled,
                     onCheckedChange = { enabled ->
                         controller.send(PlayerCommand.SetGaplessOffloadEnabled(enabled))
@@ -354,12 +402,12 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
             }
 
             item {
-                SettingsSectionHeader("界面外观")
+                SettingsSectionHeader(stringResource(R.string.settings_section_appearance))
             }
             PreferencesGroupLazy {
                 PreferencesSwitch(
-                    name = "无遮罩完整封面",
-                    summary = "开启后播放页以完整形状展示封面，关闭则使用随机杂志遮罩",
+                    name = stringResource(R.string.settings_full_cover_title),
+                    summary = stringResource(R.string.settings_full_cover_summary),
                     isChecked = !maskEnabled,
                     onCheckedChange = { fullCover ->
                         AppContainer.appScope.launch { settings.put(SettingsStore.Keys.MASK_ENABLED, !fullCover) }
@@ -368,12 +416,70 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
             }
 
             item {
-                SettingsSectionHeader("关于")
+                SettingsSectionHeader(stringResource(R.string.settings_section_language))
+            }
+            PreferencesGroupLazy {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_language_title),
+                        fontFamily = NotoVariableFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_language_summary),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column {
+                        listOf(
+                            AppLanguage.SYSTEM to stringResource(R.string.language_follow_system),
+                            AppLanguage.ZH_CN to stringResource(R.string.language_simplified_chinese),
+                            AppLanguage.EN to stringResource(R.string.language_english),
+                        ).forEach { (option, label) ->
+                            val selected = language == option
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        AppContainer.appScope.launch { localeStore.setLanguage(option) }
+                                    }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (selected) "■" else "□",
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = label,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsSectionHeader(stringResource(R.string.settings_section_about))
             }
             PreferencesGroupLazy {
                 PreferencesIntent(
-                    name = "关于 MusicFlip",
-                    summary = "版本与应用说明",
+                    name = stringResource(R.string.settings_about_title),
+                    summary = stringResource(R.string.settings_about_summary),
                     onClick = { navController.navigate(AppRoute.ABOUT) },
                 )
             }
@@ -403,11 +509,11 @@ fun AboutDetail(innerPadding: PaddingValues, navController: NavController) {
         ) {
             item {
                 MagazineMasthead(
-                    title = "关于",
+                    title = stringResource(R.string.about_title),
                     onBack = { navController.popBackStack() },
                 )
                 Text(
-                    text = "MusicFlip 是一款以杂志式排版与手势操作为核心的本地音乐播放器。",
+                    text = stringResource(R.string.about_description),
                     fontFamily = NotoVariableFontFamily,
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface,

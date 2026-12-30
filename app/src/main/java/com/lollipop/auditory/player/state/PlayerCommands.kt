@@ -14,6 +14,7 @@ object PlayerCommands {
     val SET_OFFLOAD = SessionCommand("musicflip_set_offload", Bundle.EMPTY)
     val ENQUEUE_TRACKS = SessionCommand("musicflip_enqueue_tracks", Bundle.EMPTY)
     val CLEAR_QUEUE = SessionCommand("musicflip_clear_queue", Bundle.EMPTY)
+    val SET_SLEEP_TIMER = SessionCommand("musicflip_set_sleep_timer", Bundle.EMPTY)
 
     const val ARG_QUEUE_ID = "queue_id"
     const val ARG_QUEUE_TITLE = "queue_title"
@@ -27,6 +28,7 @@ object PlayerCommands {
     const val ARG_START_INDEX = "start_index"
     const val ARG_START_POSITION = "start_position"
     const val ARG_POSITION = "position"
+    const val ARG_END_AT = "end_at"
 
     fun all(): List<SessionCommand> = listOf(
         SET_QUEUE,
@@ -38,6 +40,7 @@ object PlayerCommands {
         SET_OFFLOAD,
         ENQUEUE_TRACKS,
         CLEAR_QUEUE,
+        SET_SLEEP_TIMER,
     )
 
 }

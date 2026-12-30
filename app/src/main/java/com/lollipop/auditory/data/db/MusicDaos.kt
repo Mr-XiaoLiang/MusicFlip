@@ -54,24 +54,39 @@ interface PlaylistEntryDao {
 interface HistoryDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(entry: PlayHistoryEntity)
+    suspend fun insert(entry: PlayHistoryEntity): Long
 
     @Query("SELECT * FROM play_history WHERE trackId = :trackId ORDER BY playedAt DESC LIMIT 1")
     suspend fun lastPlay(trackId: String): PlayHistoryEntity?
 
+    @Query("SELECT * FROM play_history WHERE trackId = :trackId ORDER BY playedAt DESC LIMIT 1")
+    fun observeLastPlay(trackId: String): Flow<PlayHistoryEntity?>
+
     @Query("SELECT * FROM play_history ORDER BY playedAt DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<PlayHistoryEntity>>
 
+    @Query("SELECT * FROM play_history WHERE id IN (SELECT MAX(id) FROM play_history GROUP BY trackId) ORDER BY playedAt DESC LIMIT :limit")
+    fun recentDistinct(limit: Int): Flow<List<PlayHistoryEntity>>
+
+    @Query("SELECT COUNT(*) FROM play_history")
+    fun observeCount(): Flow<Int>
+
     @Query("DELETE FROM play_history WHERE playedAt < :before")
     suspend fun prune(before: Long)
+
+    @Query("DELETE FROM play_history")
+    suspend fun clear()
 
 }
 
 @Dao
 interface StatsDao {
 
-    @Query("SELECT * FROM play_counters ORDER BY playCount DESC LIMIT :limit")
+    @Query("SELECT * FROM play_counters ORDER BY playCount DESC, lastPlayedAt DESC LIMIT :limit")
     fun topCounter(limit: Int): Flow<List<PlayCounterEntity>>
+
+    @Query("SELECT * FROM play_counters WHERE trackId = :trackId")
+    fun observeCounter(trackId: String): Flow<PlayCounterEntity?>
 
     @Query("SELECT * FROM play_counters WHERE trackId = :trackId")
     suspend fun counter(trackId: String): PlayCounterEntity?
@@ -79,13 +94,25 @@ interface StatsDao {
     @Upsert
     suspend fun upsertCounter(counter: PlayCounterEntity)
 
+    @Query("DELETE FROM play_counters WHERE trackId = :trackId")
+    suspend fun removeCounter(trackId: String)
+
     @Query("SELECT * FROM favorites ORDER BY addedAt DESC")
     fun observeFavorites(): Flow<List<FavoriteEntity>>
+
+    @Query("SELECT * FROM favorites WHERE trackId = :trackId")
+    fun observeFavorite(trackId: String): Flow<FavoriteEntity?>
+
+    @Query("SELECT * FROM favorites WHERE trackId = :trackId")
+    suspend fun favorite(trackId: String): FavoriteEntity?
 
     @Upsert
     suspend fun upsertFavorite(favorite: FavoriteEntity)
 
     @Query("DELETE FROM favorites WHERE trackId = :trackId")
     suspend fun removeFavorite(trackId: String)
+
+    @Query("DELETE FROM favorites")
+    suspend fun clearFavorites()
 
 }

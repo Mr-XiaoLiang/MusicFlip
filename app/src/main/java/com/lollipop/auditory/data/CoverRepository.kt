@@ -57,9 +57,13 @@ object CoverRepository {
                     cache.put(key, bitmap)
                 }
                 bitmap
-            }.also { task ->
-                task.invokeOnCompletion { tasks.remove(key, task) }
             }
+        }
+        // 清理必须发生在 computeIfAbsent 之外，否则任务同步完成时会在 map 计算中递归删除导致崩溃
+        if (deferred.isCompleted) {
+            tasks.remove(key, deferred)
+        } else {
+            deferred.invokeOnCompletion { tasks.remove(key, deferred) }
         }
         return withContext(NonCancellable) { deferred.await() }
     }

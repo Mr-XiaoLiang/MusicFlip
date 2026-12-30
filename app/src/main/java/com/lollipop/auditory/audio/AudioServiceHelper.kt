@@ -11,7 +11,8 @@ import com.lollipop.auditory.library.Track
 object AudioServiceHelper {
 
     fun startForegroundService(activity: Activity, intent: Intent) {
-        activity.startForegroundService(intent)
+        // Android 12+ 在后台或锁屏瞬态禁止启动前台服务；MediaController 仍可经绑定会话工作，不因此崩溃
+        runCatching { activity.startForegroundService(intent) }
     }
 
     fun toMediaItem(track: Track): MediaItem {

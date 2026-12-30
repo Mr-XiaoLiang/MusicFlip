@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +83,7 @@ fun MagazineMasthead(
     onBack: (() -> Unit)? = null,
     onAction: (() -> Unit)? = null,
     actionLabel: String = stringResource(R.string.action_settings),
+    extraAction: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         HorizontalDivider(
@@ -117,6 +119,9 @@ fun MagazineMasthead(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+            }
+            if (extraAction != null) {
+                extraAction()
             }
             if (onAction != null) {
                 Box(
@@ -186,6 +191,7 @@ fun MagazineSectionTitle(
     title: String,
     actionLabel: String? = null,
     onAction: () -> Unit = {},
+    extraAction: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -199,6 +205,9 @@ fun MagazineSectionTitle(
             fontSize = 18.sp,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        if (extraAction != null) {
+            extraAction()
+        }
         if (actionLabel != null) {
             Box(
                 modifier = Modifier
@@ -218,6 +227,7 @@ fun MagazineSectionTitle(
     Spacer(modifier = Modifier.height(10.dp))
 }
 
+/** 杂志卡片模型；menuItems 非空时长按弹出对应类型的动作气泡，回调参数用于关闭气泡。 */
 data class MagazineCardItem(
     val key: String,
     val title: String,
@@ -225,6 +235,7 @@ data class MagazineCardItem(
     val seed: Int = key.hashCode(),
     val track: Track? = null,
     val isAddAction: Boolean = false,
+    val menuItems: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
 )
 
 @Composable
@@ -247,6 +258,7 @@ fun MagazineCardRail(
 /**
  * 文字封面卡片：背景色 -> 封面图（压暗）-> 右上角大标题 -> 左下角小副标题
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TextCoverCard(
     item: MagazineCardItem,
@@ -258,6 +270,7 @@ private fun TextCoverCard(
     } else {
         remember { mutableStateOf<Bitmap?>(null) }
     }
+    var menuExpanded by remember { mutableStateOf(false) }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val colors = MonetColor.generateMonetColors(null, item.seed, isDark)
     val bgColor = colors.primaryColor
@@ -269,7 +282,10 @@ private fun TextCoverCard(
             .width(156.dp)
             .aspectRatio(1f)
             .background(bgColor)
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { if (item.menuItems != null) menuExpanded = true },
+            ),
     ) {
         cover?.let { bitmap ->
             Image(
@@ -340,6 +356,14 @@ private fun TextCoverCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (item.menuItems != null) {
+            androidx.compose.material3.DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                item.menuItems.invoke { menuExpanded = false }
+            }
+        }
     }
 }
 
@@ -351,6 +375,7 @@ private fun TextCoverCard(
 fun MetroSongTile(
     track: Track,
     isCurrent: Boolean = false,
+    badge: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
@@ -400,6 +425,20 @@ fun MetroSongTile(
                             1f to Color.Black.copy(alpha = 0.68f),
                         )
                     ),
+            )
+        }
+        if (!badge.isNullOrBlank()) {
+            Text(
+                text = badge,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp),
+                fontFamily = NotoVariableFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Column(

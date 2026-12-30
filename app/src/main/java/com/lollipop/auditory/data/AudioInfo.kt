@@ -85,6 +85,7 @@ class AudioInfo(
      * MIME 类型
      */
     val mimeType: String = "",
+    val genre: String = "",
 ) {
 
     val titleHash by lazy {
@@ -94,12 +95,12 @@ class AudioInfo(
     /**
      * 歌曲的URI
      */
-    val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+    val uri by lazy { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id) }
 
     /**
      * 专辑封面URI
      */
-    val albumUri = ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, albumId)
+    val albumUri by lazy { ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, albumId) }
 
     /**
      * 歌曲名称，如果为空则使用显示名称

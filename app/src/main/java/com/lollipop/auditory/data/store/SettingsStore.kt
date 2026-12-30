@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lollipop.auditory.data.SortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,6 +43,72 @@ class SettingsStore(context: Context) {
 
     val maskEnabled: Flow<Boolean> = flow(Keys.MASK_ENABLED, Defaults.MASK_ENABLED)
 
+    /** 首页隐藏分区；首页渲染与首页管理页共享同一偏好。 */
+    val sleepTimerEndAt: Flow<Long> = flow(Keys.SLEEP_TIMER_END_AT, Defaults.SLEEP_TIMER_END_AT)
+
+    suspend fun setSleepTimerEndAt(endAt: Long) {
+        put(Keys.SLEEP_TIMER_END_AT, endAt)
+    }
+
+    suspend fun savePlaybackPosition(queueId: String, trackId: String, positionMs: Long) {
+        dataStore.edit { preferences ->
+            preferences[Keys.LAST_QUEUE_ID] = queueId
+            preferences[Keys.LAST_TRACK_ID] = trackId
+            preferences[Keys.LAST_POSITION_MS] = positionMs
+        }
+    }
+
+    val homeHiddenSections: Flow<Set<HomeSectionId>> = flow(
+        Keys.HOME_HIDDEN_SECTIONS,
+        Defaults.HOME_HIDDEN_SECTIONS,
+    ).map { HomeSectionVisibility.decode(it) }
+
+    /** 首页分区顺序；歌曲固定末位，隐藏分区也保留位置。 */
+    val homeSectionOrder: Flow<List<HomeSectionId>> = flow(
+        Keys.HOME_SECTION_ORDER,
+        Defaults.HOME_SECTION_ORDER,
+    ).map { HomeSectionOrder.decode(it) }
+
+    suspend fun saveHomeSectionOrder(order: List<HomeSectionId>) {
+        dataStore.edit { preferences ->
+            val normalized = HomeSectionOrder.encode(order)
+            if (preferences[Keys.HOME_SECTION_ORDER] != normalized) {
+                preferences[Keys.HOME_SECTION_ORDER] = normalized
+            }
+        }
+    }
+
+    suspend fun setHomeSectionVisible(section: HomeSectionId, visible: Boolean) {
+        dataStore.edit { preferences ->
+            val current = HomeSectionVisibility.decode(
+                preferences[Keys.HOME_HIDDEN_SECTIONS] ?: Defaults.HOME_HIDDEN_SECTIONS,
+            )
+            val next = HomeSectionVisibility.setVisible(current, section, visible)
+            preferences[Keys.HOME_HIDDEN_SECTIONS] = HomeSectionVisibility.encode(next)
+        }
+    }
+
+    val songSortOrder: Flow<SortOrder.Songs> = flow(Keys.SONG_SORT_ORDER, Defaults.SONG_SORT_ORDER)
+        .map { runCatching { SortOrder.Songs.valueOf(it) }.getOrDefault(SortOrder.Songs.BY_TITLE_ASC) }
+
+    val albumSortOrder: Flow<SortOrder.Albums> = flow(Keys.ALBUM_SORT_ORDER, Defaults.ALBUM_SORT_ORDER)
+        .map { runCatching { SortOrder.Albums.valueOf(it) }.getOrDefault(SortOrder.Albums.BY_TITLE_ASC) }
+
+    val artistSortOrder: Flow<SortOrder.Artists> = flow(Keys.ARTIST_SORT_ORDER, Defaults.ARTIST_SORT_ORDER)
+        .map { runCatching { SortOrder.Artists.valueOf(it) }.getOrDefault(SortOrder.Artists.BY_TITLE_ASC) }
+
+    suspend fun setSongSortOrder(order: SortOrder.Songs) {
+        put(Keys.SONG_SORT_ORDER, order.name)
+    }
+
+    suspend fun setAlbumSortOrder(order: SortOrder.Albums) {
+        put(Keys.ALBUM_SORT_ORDER, order.name)
+    }
+
+    suspend fun setArtistSortOrder(order: SortOrder.Artists) {
+        put(Keys.ARTIST_SORT_ORDER, order.name)
+    }
+
     suspend fun setTrackClickPolicy(policy: TrackClickPolicy) {
         put(Keys.TRACK_CLICK_POLICY, policy.name)
     }
@@ -54,10 +121,14 @@ class SettingsStore(context: Context) {
         val PLAY_MODE = stringPreferencesKey("play_mode")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val SONG_SORT_ORDER = stringPreferencesKey("song_sort_order")
+        val ALBUM_SORT_ORDER = stringPreferencesKey("album_sort_order")
+        val ARTIST_SORT_ORDER = stringPreferencesKey("artist_sort_order")
         val LAST_QUEUE_ID = stringPreferencesKey("last_queue_id")
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         val SLEEP_TIMER_END_AT = longPreferencesKey("sleep_timer_end_at")
+        val HOME_HIDDEN_SECTIONS = stringPreferencesKey("home_hidden_sections")
+        val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
     }
 
     object Defaults {
@@ -68,10 +139,14 @@ class SettingsStore(context: Context) {
         const val PLAY_MODE = "SEQUENTIAL"
         const val APP_LANGUAGE = "SYSTEM"
         const val SONG_SORT_ORDER = "BY_TITLE_ASC"
+        const val ALBUM_SORT_ORDER = "BY_TITLE_ASC"
+        const val ARTIST_SORT_ORDER = "BY_TITLE_ASC"
         const val LAST_QUEUE_ID = ""
         const val LAST_TRACK_ID = ""
         const val LAST_POSITION_MS = 0L
         const val SLEEP_TIMER_END_AT = 0L
+        const val HOME_HIDDEN_SECTIONS = ""
+        const val HOME_SECTION_ORDER = ""
     }
 
 }

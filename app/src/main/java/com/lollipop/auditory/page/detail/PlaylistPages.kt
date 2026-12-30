@@ -71,6 +71,7 @@ import com.lollipop.auditory.ui.MetroSongTile
 import com.lollipop.auditory.ui.MonetColor
 import com.lollipop.auditory.ui.MonetColor.getOnColor
 import com.lollipop.auditory.ui.Render
+import com.lollipop.auditory.ui.CollectionActionMenuItems
 import com.lollipop.auditory.ui.TrackActionMenuItems
 import com.lollipop.auditory.ui.NotoVariableFontFamily
 import com.lollipop.auditory.ui.magazineGutter
@@ -117,6 +118,8 @@ private fun PlaylistCollectionCard(
     } else {
         remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val controller = LocalPlayerController.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val colors = MonetColor.generateMonetColors(null, playlist.id.hashCode(), isDark)
     val bgColor = colors.primaryColor
@@ -129,7 +132,10 @@ private fun PlaylistCollectionCard(
         modifier = modifier
             .aspectRatio(1f)
             .background(bgColor)
-            .combinedClickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { menuExpanded = true },
+            ),
     ) {
         cover?.let { bitmap ->
             Image(
@@ -179,6 +185,16 @@ private fun PlaylistCollectionCard(
             fontSize = 12.sp,
             color = contentColor,
         )
+        androidx.compose.material3.DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            CollectionActionMenuItems(
+                tracks = playlist.tracks,
+                controller = controller,
+                onDismiss = { menuExpanded = false },
+            )
+        }
     }
 }
 
@@ -495,7 +511,7 @@ fun PlaylistDetail(
                                 menuExpanded = interaction.pendingMenu?.first?.id == track.id,
                                 onMenuDismiss = { interaction.onDismissMenu() },
                                 menuItems = {
-                                    TrackActionMenuItems { action ->
+                                    TrackActionMenuItems(track = track) { action ->
                                         interaction.handleAction(action, controller)
                                     }
                                 },

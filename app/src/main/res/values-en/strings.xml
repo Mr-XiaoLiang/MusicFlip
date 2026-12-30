@@ -43,6 +43,19 @@
     <string name="section_playlists">Playlists</string>
     <string name="section_videos">Videos</string>
     <string name="section_songs">Songs</string>
+    <string name="section_folders">Folders</string>
+    <string name="section_genres">Genres</string>
+    <string name="section_years">Years</string>
+    <string name="section_smart_playlists">Smart playlists</string>
+    <string name="unknown_genre">Unknown genre</string>
+    <string name="unknown_year">Unknown year</string>
+    <string name="smart_recently_added">Recently added</string>
+    <string name="smart_most_played">Most played</string>
+    <string name="smart_forgotten">Forgotten gems</string>
+    <string name="section_favorites">Favorites</string>
+    <string name="section_recent">Recently played</string>
+    <string name="section_history">Play history</string>
+    <string name="section_most_played">Most played</string>
     <string name="queue_local_title">Local music</string>
     <string name="queue_empty_title">Empty queue</string>
 
@@ -65,6 +78,26 @@
         <item quantity="one">%1$d track · tap to play</item>
         <item quantity="other">%1$d tracks · tap to play</item>
     </plurals>
+
+    <!-- Sorting -->
+    <string name="sort_action">Sort</string>
+    <string name="sort_by_title_asc">Title ascending</string>
+    <string name="sort_by_title_desc">Title descending</string>
+    <string name="sort_by_date_added_asc">Date added ascending</string>
+    <string name="sort_by_date_added_desc">Date added descending</string>
+    <string name="sort_by_artist_asc">Artist ascending</string>
+    <string name="sort_by_artist_desc">Artist descending</string>
+    <string name="sort_by_year_asc">Year ascending</string>
+    <string name="sort_by_year_desc">Year descending</string>
+    <string name="sort_by_album_artist_asc">Album artist ascending</string>
+    <string name="sort_by_album_artist_desc">Album artist descending</string>
+    <string name="sort_by_random">Shuffle order</string>
+
+    <!-- Search -->
+    <string name="search_title">Search</string>
+    <string name="search_placeholder">Search titles, artists, albums or playlists</string>
+    <string name="search_hint">Enter a keyword to search local songs, videos and playlists.</string>
+    <string name="search_empty">No matching content found.</string>
 
     <!-- Detail pages -->
     <string name="detail_songs_title">All songs</string>
@@ -101,11 +134,30 @@
     <string name="queue_save_dialog_title">Save current queue as playlist</string>
     <string name="queue_clear_dialog_title">Clear play queue</string>
     <string name="queue_clear_dialog_message">Clear the current play queue? Playlists and local files are not affected, but the queue order will need to be rebuilt.</string>
+    <string name="sleep_timer_action">Timer</string>
+    <string name="sleep_timer_status">Timer · %1$d min left</string>
+    <string name="sleep_timer_off">Turn off timer</string>
+    <string name="sleep_timer_minutes">Pause in %1$d min</string>
 
     <string name="menu_play_now">Play now</string>
     <string name="menu_play_next">Play next</string>
     <string name="menu_add_to_queue">Add to queue</string>
     <string name="menu_add_to_playlist">Add to playlist</string>
+    <string name="menu_add_to_favorites">Add to Favorites</string>
+    <string name="menu_remove_from_favorites">Remove from Favorites</string>
+    <string name="favorite_state_on">Saved</string>
+    <string name="favorite_state_off">Save</string>
+
+    <!-- Favorites and play statistics -->
+    <string name="favorites_empty">No favorite tracks yet. Long-press any track and choose Add to Favorites to collect it here.</string>
+    <string name="history_empty">No play history yet. Recently played and most played tracks will appear here once playback starts.</string>
+    <string name="history_clear_dialog_title">Clear play history</string>
+    <string name="history_clear_dialog_message">Clear play history and play counts? Playlists, favorites and local files are not affected, but counts will start over.</string>
+
+    <plurals name="play_count_badge">
+        <item quantity="one">Played %1$d time</item>
+        <item quantity="other">Played %1$d times</item>
+    </plurals>
 
     <string name="playlist_dialog_title">Add to playlist</string>
     <string name="playlist_dialog_empty">No playlists yet. Create one below.</string>
@@ -136,6 +188,11 @@
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_full_cover_title">Full cover without mask</string>
     <string name="settings_full_cover_summary">Show the full cover shape on the player page; turn off to use random magazine masks</string>
+    <string name="settings_home_manage_title">Home management</string>
+    <string name="settings_home_manage_summary">Control which sections appear on the home page</string>
+    <string name="home_manage_section_order">Home sections</string>
+    <string name="home_manage_order_note">Long-press and drag vertically to reorder; the switch on each row shows or hides the section. Songs is always pinned last.</string>
+    <string name="home_section_pinned_last">Pinned last</string>
 
     <string name="settings_section_language">Language</string>
     <string name="settings_language_title">Display language</string>

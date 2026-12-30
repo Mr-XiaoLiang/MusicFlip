@@ -34,11 +34,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.lollipop.auditory.R
 import com.lollipop.auditory.data.store.AppLanguage
+import com.lollipop.auditory.data.SortOrder
+import com.lollipop.auditory.data.store.HomeSectionId
 import com.lollipop.auditory.data.store.SettingsStore
 import com.lollipop.auditory.data.store.TrackClickPolicy
 import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.library.asTrack
+import com.lollipop.auditory.model.LocalAudioViewModel
 import com.lollipop.auditory.player.audio.AudioOutputInfo
 import com.lollipop.auditory.player.audio.LocalAudioOutputMonitor
 import com.lollipop.auditory.player.state.LocalPlayerController
@@ -53,6 +56,7 @@ import com.lollipop.auditory.ui.PreferencesGroupLazy
 import com.lollipop.auditory.ui.PreferencesIntent
 import com.lollipop.auditory.ui.PreferencesSwitch
 import com.lollipop.auditory.ui.Render
+import com.lollipop.auditory.ui.SortMenuButton
 import com.lollipop.auditory.ui.TrackActionMenuItems
 import com.lollipop.auditory.ui.magazineGutter
 import com.lollipop.auditory.ui.metroSongColumns
@@ -62,7 +66,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @Composable
-private fun TrackListColumn(
+internal fun TrackListColumn(
     innerPadding: PaddingValues,
     title: String,
     subtitle: String,
@@ -70,6 +74,7 @@ private fun TrackListColumn(
     queue: PlayQueue,
     currentTrackId: String?,
     controller: com.lollipop.auditory.player.state.PlayerController,
+    extraHeaderAction: (@Composable () -> Unit)? = null,
 ) {
     val policy by AppContainer.get().settings.trackClickPolicy
         .collectAsStateWithLifecycle(TrackClickPolicy.REPLACE)
@@ -133,7 +138,7 @@ private fun TrackListColumn(
                             menuExpanded = interaction.pendingMenu?.first?.id == track.id,
                             onMenuDismiss = { interaction.onDismissMenu() },
                             menuItems = {
-                                TrackActionMenuItems { action ->
+                                TrackActionMenuItems(track = track) { action ->
                                     interaction.handleAction(action, controller)
                                 }
                             },
@@ -151,7 +156,9 @@ private fun TrackListColumn(
 
 @Composable
 fun SongsDetail(innerPadding: PaddingValues, navController: NavController) {
-    val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
+    val songs by LocalAudioViewModel.current.songs.collectAsStateWithLifecycle()
+    val songSortOrder by AppContainer.get().settings.songSortOrder
+        .collectAsStateWithLifecycle(SortOrder.Songs.BY_TITLE_ASC)
     val controller = LocalPlayerController.current
     val playerState by controller.state.collectAsStateWithLifecycle()
     val title = stringResource(R.string.detail_songs_title)
@@ -165,6 +172,15 @@ fun SongsDetail(innerPadding: PaddingValues, navController: NavController) {
         queue = queue,
         currentTrackId = playerState.currentTrack?.id,
         controller = controller,
+        extraHeaderAction = {
+            SortMenuButton(
+                options = SortOrder.Songs.entries.toTypedArray(),
+                selected = songSortOrder,
+                onSelect = { order ->
+                    AppContainer.appScope.launch { AppContainer.get().settings.setSongSortOrder(order) }
+                },
+            )
+        },
     )
 }
 
@@ -413,6 +429,12 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                         AppContainer.appScope.launch { settings.put(SettingsStore.Keys.MASK_ENABLED, !fullCover) }
                     },
                 )
+                PreferencesDivider()
+                PreferencesIntent(
+                    name = stringResource(R.string.settings_home_manage_title),
+                    summary = stringResource(R.string.settings_home_manage_summary),
+                    onClick = { navController.navigate(AppRoute.HOME_MANAGE) },
+                )
             }
 
             item {
@@ -517,6 +539,58 @@ fun AboutDetail(innerPadding: PaddingValues, navController: NavController) {
                     fontFamily = NotoVariableFontFamily,
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeManageDetail(innerPadding: PaddingValues, navController: NavController) {
+    val settings = AppContainer.get().settings
+    val hiddenSections by settings.homeHiddenSections.collectAsStateWithLifecycle(emptySet())
+    val sectionOrder by settings.homeSectionOrder.collectAsStateWithLifecycle(HomeSectionId.entries.toList())
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val gutter = magazineGutter(maxWidth)
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = gutter + innerPadding.calculateStartPadding(
+                        androidx.compose.ui.platform.LocalLayoutDirection.current
+                    ),
+                    end = gutter + innerPadding.calculateEndPadding(
+                        androidx.compose.ui.platform.LocalLayoutDirection.current
+                    ),
+                ),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 24.dp,
+                bottom = innerPadding.calculateBottomPadding() + 32.dp,
+            ),
+        ) {
+            item {
+                MagazineMasthead(
+                    title = stringResource(R.string.settings_home_manage_title),
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            item {
+                SettingsSectionHeader(stringResource(R.string.home_manage_section_order))
+                Text(
+                    text = stringResource(R.string.home_manage_order_note),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                HomeSectionOrderEditor(
+                    order = sectionOrder,
+                    hidden = hiddenSections,
+                    onMove = { nextOrder ->
+                        AppContainer.appScope.launch { settings.saveHomeSectionOrder(nextOrder) }
+                    },
+                    onToggleVisible = { section, visible ->
+                        AppContainer.appScope.launch { settings.setHomeSectionVisible(section, visible) }
+                    },
                 )
             }
         }

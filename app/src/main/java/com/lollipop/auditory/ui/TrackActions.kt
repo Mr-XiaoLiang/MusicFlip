@@ -26,9 +26,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.map
 import com.lollipop.auditory.R
 import com.lollipop.auditory.data.store.TrackClickPolicy
 import com.lollipop.auditory.di.AppContainer
+import com.lollipop.auditory.library.MusicLibrary
 import com.lollipop.auditory.library.PlayQueue
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.player.state.EnqueuePosition
@@ -68,11 +70,27 @@ class TrackInteractionState {
         val pending = pendingMenu ?: return
         onDismissMenu()
         val (track, queue) = pending
-        if (action == TrackAction.ADD_TO_PLAYLIST) {
-            pendingAddToPlaylist = track
-        } else {
-            val index = queue.tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-            performTrackAction(action, track, queue, index, controller)
+        handleAction(action, track, queue, controller)
+    }
+
+    /** 供卡片长按菜单直接触发动作，不依赖页面级 pendingMenu，避免同类曲目跨分区同时展开。 */
+    fun handleAction(
+        action: TrackAction,
+        track: Track,
+        queue: PlayQueue,
+        controller: PlayerController,
+    ) {
+        when (action) {
+            TrackAction.ADD_TO_PLAYLIST -> pendingAddToPlaylist = track
+            TrackAction.TOGGLE_FAVORITE -> {
+                AppContainer.appScope.launch {
+                    AppContainer.get().favoriteRepository.toggle(track)
+                }
+            }
+            else -> {
+                val index = queue.tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+                performTrackAction(action, track, queue, index, controller)
+            }
         }
     }
 }
@@ -92,6 +110,7 @@ enum class TrackAction {
     PLAY_NEXT,
     ADD_TO_QUEUE,
     ADD_TO_PLAYLIST,
+    TOGGLE_FAVORITE,
 }
 
 /** 长按曲目后的显式动作，覆盖默认点击策略。 */
@@ -106,17 +125,34 @@ fun performTrackAction(
         TrackAction.PLAY -> controller.send(PlayerCommand.Play(queue, index))
         TrackAction.PLAY_NEXT -> controller.send(PlayerCommand.Enqueue(track, EnqueuePosition.NEXT))
         TrackAction.ADD_TO_QUEUE -> controller.send(PlayerCommand.Enqueue(track, EnqueuePosition.END))
-        TrackAction.ADD_TO_PLAYLIST -> Unit
+        TrackAction.ADD_TO_PLAYLIST, TrackAction.TOGGLE_FAVORITE -> Unit
     }
 }
 
+/** 订阅单曲收藏状态，供菜单与播放页展示当前状态。 */
 @Composable
-fun TrackActionMenuItems(onAction: (TrackAction) -> Unit) {
+fun rememberFavoriteState(trackId: String): Boolean {
+    val favoriteIds by AppContainer.get().favoriteRepository.observeAll()
+        .map { records -> records.mapTo(HashSet()) { it.track.id } }
+        .collectAsStateWithLifecycle(emptySet())
+    return trackId in favoriteIds
+}
+
+@Composable
+fun TrackActionMenuItems(
+    track: Track,
+    onDismiss: () -> Unit = {},
+    onAction: (TrackAction) -> Unit,
+) {
+    val isFavorite = rememberFavoriteState(track.id)
     val labels = listOf(
         TrackAction.PLAY to stringResource(R.string.menu_play_now),
         TrackAction.PLAY_NEXT to stringResource(R.string.menu_play_next),
         TrackAction.ADD_TO_QUEUE to stringResource(R.string.menu_add_to_queue),
         TrackAction.ADD_TO_PLAYLIST to stringResource(R.string.menu_add_to_playlist),
+        TrackAction.TOGGLE_FAVORITE to stringResource(
+            if (isFavorite) R.string.menu_remove_from_favorites else R.string.menu_add_to_favorites,
+        ),
     )
     labels.forEachIndexed { index, (action, label) ->
         if (index > 0) {
@@ -130,7 +166,81 @@ fun TrackActionMenuItems(onAction: (TrackAction) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             },
-            onClick = { onAction(action) },
+            onClick = {
+                onDismiss()
+                onAction(action)
+            },
+        )
+    }
+}
+
+/** 合集方块（专辑、歌手、歌单）一致的长按动作：立即播放整组或追加到队尾。 */
+@Composable
+fun CollectionActionMenuItems(
+    tracks: List<Track>,
+    controller: PlayerController,
+    onDismiss: () -> Unit = {},
+) {
+    if (tracks.isEmpty()) return
+    val labels = listOf(
+        stringResource(R.string.menu_play_now) to {
+            controller.send(PlayerCommand.Play(PlayQueue("collection/action", "", tracks = tracks), 0))
+        },
+        stringResource(R.string.menu_add_to_queue) to {
+            controller.send(PlayerCommand.EnqueueTracks(tracks, EnqueuePosition.END))
+        },
+    )
+    labels.forEachIndexed { index, (label, action) ->
+        if (index > 0) {
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+        }
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = label,
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            onClick = {
+                onDismiss()
+                action()
+            },
+        )
+    }
+}
+
+/** 分类/智能歌单方块的统一长按动作：按 MusicLibrary 契约解析队列后播放或追加。 */
+@Composable
+fun LibraryGroupActionMenuItems(
+    group: com.lollipop.auditory.library.LibraryGroup,
+    library: MusicLibrary,
+    controller: PlayerController,
+    onDismiss: () -> Unit = {},
+) {
+    val labels = listOf(
+        stringResource(R.string.menu_play_now) to { queue: PlayQueue ->
+            controller.send(PlayerCommand.Play(queue, 0))
+        },
+        stringResource(R.string.menu_add_to_queue) to { queue: PlayQueue ->
+            controller.send(PlayerCommand.EnqueueTracks(queue.tracks, EnqueuePosition.END))
+        },
+    )
+    labels.forEachIndexed { index, (label, action) ->
+        if (index > 0) {
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+        }
+        DropdownMenuItem(
+            text = {
+                Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+            },
+            onClick = {
+                onDismiss()
+                AppContainer.appScope.launch {
+                    val queue = library.queue(group.request)
+                    action(queue)
+                }
+            },
         )
     }
 }

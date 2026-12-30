@@ -54,4 +54,33 @@ class TrackSnapshotMapperTest {
 
         assertNull(TrackSnapshotMapper.toTrack(entry))
     }
+
+    @Test
+    fun historyAndFavoriteSnapshotsRoundTrip() {
+        val track = Track(
+            id = "remote://42",
+            title = "历史曲目",
+            artist = "Artist",
+            album = "Album",
+            duration = 245_000L,
+            sampleRate = 192_000,
+            bitDepth = 24,
+            bitrate = 9_000_000,
+            mimeType = "audio/flac",
+            artworkKey = "remote://cover/42",
+            playback = PlaybackDescriptor.Remote("https://example.com/42.flac"),
+        )
+
+        val history = TrackSnapshotMapper.toHistory(track, playedAt = 1_700L, durationPlayedMs = 0L)
+        assertEquals(track.id, history.trackId)
+        assertEquals(1_700L, history.playedAt)
+        assertEquals("R", history.playbackKind)
+        assertEquals(track, TrackSnapshotMapper.toTrack(history))
+
+        val favorite = TrackSnapshotMapper.toFavorite(track, addedAt = 1_800L)
+        assertEquals(track.id, favorite.trackId)
+        assertEquals(1_800L, favorite.addedAt)
+        assertEquals("R", favorite.playbackKind)
+        assertEquals(track, TrackSnapshotMapper.toTrack(favorite))
+    }
 }

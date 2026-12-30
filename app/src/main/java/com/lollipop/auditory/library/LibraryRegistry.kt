@@ -13,6 +13,12 @@ class LibraryRegistry(
     libraries: List<MusicLibrary> = listOf(
         LocalMediaLibrary(context),
         PlaylistLibrary(AppContainer.get().playlistRepository, context),
+        SmartPlaylistLibrary(
+            context,
+            AppContainer.get().playHistoryRepository,
+            AppContainer.get().playCounterRepository,
+            AppContainer.get().favoriteRepository,
+        ),
     ),
 ) {
     private val librariesById = libraries.associateBy { it.sourceId }

@@ -39,7 +39,9 @@ import com.lollipop.auditory.player.state.PlayerStateRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -62,20 +64,129 @@ class AudioService : MediaSessionService() {
     private var playMode: PlayMode = PlayMode.SEQUENTIAL
     private var gaplessOffloadEnabled: Boolean = true
     private var offloadEnabled: Boolean = true
+    private var lastRecordedTrackId: String? = null
+    private var sleepTimerJob: Job? = null
+    private var sleepTimerEndAt: Long = 0L
+    private var resumeRestored = false
+    private var lastPositionSaveAt = 0L
+
+    /** 单曲循环或播放结束时重置记录锚点，使同一曲目再次播放能够重新计数。 */
+    private val playbackRecordListener = object : Player.Listener {
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
+                newPosition.positionMs < oldPosition.positionMs
+            ) {
+                lastRecordedTrackId = null
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) lastRecordedTrackId = null
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createOutput()
         createNotificationChannel()
-        PlayerStateRepository.onCatalogUpdated = { publishState() }
+        PlayerStateRepository.onCatalogUpdated = {
+            publishState()
+            if (!resumeRestored && PlayerStateRepository.catalog.value.isNotEmpty()) {
+                resumeRestored = true
+                restorePlayback()
+            }
+        }
         preloadScope.launch {
             val preferences = AppContainer.get().settings.preferences.first()
             offloadEnabled = preferences[SettingsStore.Keys.OFFLOAD_ENABLED]
                 ?: SettingsStore.Defaults.OFFLOAD_ENABLED
             gaplessOffloadEnabled = preferences[SettingsStore.Keys.GAPLESS_OFFLOAD_ENABLED]
                 ?: SettingsStore.Defaults.GAPLESS_OFFLOAD_ENABLED
+            val savedTimerEndAt = preferences[SettingsStore.Keys.SLEEP_TIMER_END_AT]
+                ?: SettingsStore.Defaults.SLEEP_TIMER_END_AT
             output?.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
+            if (savedTimerEndAt > System.currentTimeMillis()) {
+                scheduleSleepTimer(savedTimerEndAt)
+            } else if (savedTimerEndAt > 0L) {
+                AppContainer.appScope.launch { AppContainer.get().settings.setSleepTimerEndAt(0L) }
+            }
             publishState()
+        }
+        preloadScope.launch {
+            PlayerStateRepository.state.collect { state ->
+                val track = state.currentTrack
+                if (track == null) {
+                    lastRecordedTrackId = null
+                    return@collect
+                }
+                if (state.isPlaying && track.id != lastRecordedTrackId) {
+                    lastRecordedTrackId = track.id
+                    recordPlayback(track)
+                }
+                savePlaybackPosition(state.queue.id, track.id, state.positionMs, state.isPlaying)
+            }
+        }
+    }
+
+    private fun savePlaybackPosition(queueId: String, trackId: String, positionMs: Long, isPlaying: Boolean) {
+        val now = System.currentTimeMillis()
+        if (isPlaying && now - lastPositionSaveAt < 5_000L) return
+        lastPositionSaveAt = now
+        val settings = AppContainer.get().settings
+        AppContainer.appScope.launch { settings.savePlaybackPosition(queueId, trackId, positionMs) }
+    }
+
+    private fun restorePlayback() {
+        val settings = AppContainer.get().settings
+        val out = output ?: return
+        AppContainer.appScope.launch {
+            val preferences = settings.preferences.first()
+            val trackId = preferences[SettingsStore.Keys.LAST_TRACK_ID].orEmpty()
+            val queueId = preferences[SettingsStore.Keys.LAST_QUEUE_ID].orEmpty()
+            val positionMs = preferences[SettingsStore.Keys.LAST_POSITION_MS]
+                ?: SettingsStore.Defaults.LAST_POSITION_MS
+            if (trackId.isBlank() || queueId.isBlank()) return@launch
+            val track = PlayerStateRepository.catalog.value[trackId] ?: return@launch
+            val safePosition = if (track.duration > 0L) positionMs.coerceAtMost(track.duration - 1L) else positionMs
+            queueMeta = PlayQueue(queueId, "", "", listOf(track))
+            originalTracks = listOf(track)
+            out.applyQueue(queueMeta, 0, safePosition.coerceAtLeast(0L), playWhenReady = false)
+            publishState()
+        }
+    }
+
+    private fun scheduleSleepTimer(endAt: Long) {
+        sleepTimerJob?.cancel()
+        sleepTimerEndAt = endAt
+        if (endAt <= System.currentTimeMillis()) {
+            sleepTimerEndAt = 0L
+            publishState()
+            return
+        }
+        sleepTimerJob = preloadScope.launch {
+            val remaining = endAt - System.currentTimeMillis()
+            if (remaining > 0L) delay(remaining)
+            if (output?.state?.isPlaying == true) output?.setPlayWhenReady(false)
+            sleepTimerJob = null
+            sleepTimerEndAt = 0L
+            publishState()
+            AppContainer.appScope.launch { AppContainer.get().settings.setSleepTimerEndAt(0L) }
+        }
+        publishState()
+        AppContainer.appScope.launch { AppContainer.get().settings.setSleepTimerEndAt(endAt) }
+    }
+
+    private fun recordPlayback(track: Track) {
+        val container = AppContainer.get()
+        val now = System.currentTimeMillis()
+        AppContainer.appScope.launch {
+            container.playHistoryRepository.record(track, now)
+            container.playCounterRepository.increment(track, now)
         }
     }
 
@@ -91,6 +202,7 @@ class AudioService : MediaSessionService() {
                 publishState(positionMs)
             }
         })
+        out.sessionPlayer?.addListener(playbackRecordListener)
         output = out
         mediaSession = MediaSession.Builder(this, out.sessionPlayer ?: error("Standard output must expose a local player"))
             .setCallback(SessionCallback())
@@ -243,8 +355,13 @@ class AudioService : MediaSessionService() {
                 out.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
                 publishState()
             }
+
+            PlayerCommands.SET_SLEEP_TIMER.customAction -> {
+                scheduleSleepTimer(args.getLong(PlayerCommands.ARG_END_AT, 0L))
+            }
         }
     }
+
 
     private fun setPlayMode(out: AudioOutput, mode: PlayMode) {
         val currentId = currentTrackId(out)
@@ -340,11 +457,13 @@ class AudioService : MediaSessionService() {
                 playMode = playMode,
                 gaplessOffloadEnabled = gaplessOffloadEnabled,
                 offloadEnabled = offloadEnabled,
+                sleepTimerEndAt = sleepTimerEndAt,
             )
         )
     }
 
     override fun onDestroy() {
+        output?.sessionPlayer?.removeListener(playbackRecordListener)
         mediaSession?.run {
             release()
         }
@@ -352,6 +471,7 @@ class AudioService : MediaSessionService() {
         mediaSession = null
         output = null
         PlayerStateRepository.onCatalogUpdated = null
+        sleepTimerJob?.cancel()
         preloadScope.cancel()
         super.onDestroy()
     }

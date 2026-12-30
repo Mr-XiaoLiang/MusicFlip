@@ -208,6 +208,13 @@ class AudioControllerDelegate(
                     Bundle().apply { putBoolean(PlayerCommands.ARG_ENABLED, command.enabled) },
                 )
             }
+
+            is PlayerCommand.SetSleepTimer -> {
+                mc.sendCustomCommand(
+                    PlayerCommands.SET_SLEEP_TIMER,
+                    Bundle().apply { putLong(PlayerCommands.ARG_END_AT, command.endAtMs) },
+                )
+            }
         }
     }
 

@@ -30,6 +30,7 @@ object AudioManager {
         YEAR(key = MediaStore.Audio.Media.YEAR),
         SAMPLE_RATE(key = MediaStore.Audio.Media.SAMPLERATE),
         BITS_PER_SAMPLE(key = MediaStore.Audio.Media.BITS_PER_SAMPLE),
+        GENRE(key = "genre"),
         BITRATE(key = "bitrate"),
         MIME_TYPE(key = MediaStore.MediaColumns.MIME_TYPE);
 
@@ -90,7 +91,8 @@ object AudioManager {
                         sampleRate = audioCursor.getSampleRate(),
                         bitDepth = audioCursor.getBitDepth(),
                         bitrate = audioCursor.getBitrate(),
-                        mimeType = audioCursor.getMimeType()
+                        mimeType = audioCursor.getMimeType(),
+                        genre = audioCursor.getGenre()
                     )
                 )
             }
@@ -121,6 +123,7 @@ object AudioManager {
         val bitDepthCol = AudioColumn.BITS_PER_SAMPLE.getIndex(cursor)
         val bitrateCol = AudioColumn.BITRATE.getIndex(cursor)
         val mimeTypeCol = AudioColumn.MIME_TYPE.getIndex(cursor)
+        val genreCol = AudioColumn.GENRE.getIndex(cursor)
 
         fun getId(): Long {
             return getLong(idCol, 0L)
@@ -148,6 +151,10 @@ object AudioManager {
 
         fun getComposer(): String {
             return getString(composerCol, "")
+        }
+
+        fun getGenre(): String {
+            return getString(genreCol, "").cleanUnknown()
         }
 
         fun getDuration(): Long {

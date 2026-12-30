@@ -536,6 +536,10 @@ private fun QueuePanel(
     val repository = AppContainer.get().playlistRepository
     var showSave by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showSleepMenu by remember { mutableStateOf(false) }
+    val endAt by remember(controller) {
+        controller.state.map { it.sleepTimerEndAt }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = 0L)
     var saveName by remember { mutableStateOf("") }
     var addTrack by remember { mutableStateOf<Track?>(null) }
     var draggingIndex by remember { mutableIntStateOf(-1) }
@@ -598,6 +602,57 @@ private fun QueuePanel(
                             }
                             .padding(8.dp),
                     )
+                    Box {
+                        val remainingMinutes = if (endAt > System.currentTimeMillis()) {
+                            ((endAt - System.currentTimeMillis()) / 60_000L).toInt().coerceAtLeast(1)
+                        } else 0
+                        Text(
+                            text = if (remainingMinutes > 0) {
+                                stringResource(R.string.sleep_timer_status, remainingMinutes)
+                            } else {
+                                stringResource(R.string.sleep_timer_action)
+                            },
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .clickable { showSleepMenu = true }
+                                .padding(8.dp),
+                        )
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = showSleepMenu,
+                            onDismissRequest = { showSleepMenu = false },
+                        ) {
+                            listOf(0L, 15L, 30L, 60L, 90L).forEachIndexed { index, minutes ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        thickness = 1.dp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+                                    )
+                                }
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (minutes == 0L) {
+                                                stringResource(R.string.sleep_timer_off)
+                                            } else {
+                                                stringResource(R.string.sleep_timer_minutes, minutes.toInt())
+                                            },
+                                            fontSize = 15.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    },
+                                    onClick = {
+                                        showSleepMenu = false
+                                        controller.send(
+                                            PlayerCommand.SetSleepTimer(
+                                                if (minutes == 0L) 0L else System.currentTimeMillis() + minutes * 60_000L
+                                            )
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = stringResource(R.string.action_save),
                         fontSize = 13.sp,
@@ -656,6 +711,9 @@ private fun QueuePanel(
                     onRemove = { controller.send(PlayerCommand.RemoveQueueItem(index)) },
                     onPlayNext = { controller.send(PlayerCommand.Enqueue(track, EnqueuePosition.NEXT)) },
                     onAddToPlaylist = { addTrack = track },
+                    onToggleFavorite = {
+                        AppContainer.appScope.launch { AppContainer.get().favoriteRepository.toggle(track) }
+                    },
                 )
             }
         }
@@ -756,6 +814,7 @@ private fun QueueItemRow(
     onRemove: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    onToggleFavorite: () -> Unit,
 ) {
     val density = LocalDensity.current
     val dismissThreshold = QueuePanelEditing.dismissThresholdPx(density.density)
@@ -858,6 +917,7 @@ private fun QueueItemRow(
                 onMenuDismiss = { menuExpanded = false },
                 onPlayNext = onPlayNext,
                 onAddToPlaylist = onAddToPlaylist,
+                onToggleFavorite = onToggleFavorite,
             )
         }
     }
@@ -899,7 +959,9 @@ private fun TrackRow(
     onMenuDismiss: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    onToggleFavorite: () -> Unit,
 ) {
+    val isFavorite = com.lollipop.auditory.ui.rememberFavoriteState(track.id)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -962,6 +1024,19 @@ private fun TrackRow(
                     )
                 },
                 onClick = { onMenuDismiss(); onAddToPlaylist() },
+            )
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+            androidx.compose.material3.DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (isFavorite) R.string.menu_remove_from_favorites else R.string.menu_add_to_favorites
+                        ),
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+                onClick = { onMenuDismiss(); onToggleFavorite() },
             )
         }
     }

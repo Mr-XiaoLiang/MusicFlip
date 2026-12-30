@@ -1,6 +1,10 @@
 package com.lollipop.auditory
 
+import android.database.ContentObserver
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -48,6 +52,7 @@ import com.lollipop.auditory.state.VideoRepository
 import com.lollipop.auditory.tool.LocalPermissionLauncher
 import com.lollipop.auditory.tool.PermissionLauncher
 import com.lollipop.auditory.ui.MediaFlowTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : AuditoryBasicActivity() {
 
@@ -62,6 +67,15 @@ class MainActivity : AuditoryBasicActivity() {
     private val model = ViewModelGroup(this)
 
     private val audioOutputMonitor by lazy { AudioOutputMonitor(this) }
+
+    private val observerHandler = Handler(Looper.getMainLooper())
+    private val rescanRunnable = Runnable {
+        AppContainer.appScope.launch {
+            model.audio.refresh(this@MainActivity)
+            VideoRepository.refresh(applicationContext)
+        }
+    }
+    private var mediaObserver: ContentObserver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,6 +167,27 @@ class MainActivity : AuditoryBasicActivity() {
         super.onStart()
         audioOutputMonitor.start()
         audioController.onStart()
+        if (mediaObserver == null) {
+            val observer = object : ContentObserver(observerHandler) {
+                override fun onChange(selfChange: Boolean) {
+                    observerHandler.removeCallbacks(rescanRunnable)
+                    observerHandler.postDelayed(rescanRunnable, 600L)
+                }
+            }
+            mediaObserver = observer
+            runCatching {
+                contentResolver.registerContentObserver(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    true,
+                    observer,
+                )
+                contentResolver.registerContentObserver(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    true,
+                    observer,
+                )
+            }
+        }
     }
 
     override fun onResume() {
@@ -162,6 +197,9 @@ class MainActivity : AuditoryBasicActivity() {
 
     override fun onStop() {
         super.onStop()
+        mediaObserver?.let { runCatching { contentResolver.unregisterContentObserver(it) } }
+        mediaObserver = null
+        observerHandler.removeCallbacks(rescanRunnable)
         audioOutputMonitor.stop()
         audioController.onStop()
     }

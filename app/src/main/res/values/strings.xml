@@ -43,6 +43,19 @@
     <string name="section_playlists">歌单</string>
     <string name="section_videos">视频</string>
     <string name="section_songs">歌曲</string>
+    <string name="section_folders">文件夹</string>
+    <string name="section_genres">风格</string>
+    <string name="section_years">年份</string>
+    <string name="section_smart_playlists">智能歌单</string>
+    <string name="unknown_genre">未知风格</string>
+    <string name="unknown_year">未知年份</string>
+    <string name="smart_recently_added">最近添加</string>
+    <string name="smart_most_played">播放最多</string>
+    <string name="smart_forgotten">遗忘的角落</string>
+    <string name="section_favorites">我喜欢</string>
+    <string name="section_recent">最近播放</string>
+    <string name="section_history">播放历史</string>
+    <string name="section_most_played">播放最多</string>
     <string name="queue_local_title">本地歌曲</string>
     <string name="queue_empty_title">空队列</string>
 
@@ -65,6 +78,26 @@
         <item quantity="one">%1$d 首 · 点击直接播放</item>
         <item quantity="other">%1$d 首 · 点击直接播放</item>
     </plurals>
+
+    <!-- 排序 -->
+    <string name="sort_action">排序</string>
+    <string name="sort_by_title_asc">标题升序</string>
+    <string name="sort_by_title_desc">标题降序</string>
+    <string name="sort_by_date_added_asc">添加时间升序</string>
+    <string name="sort_by_date_added_desc">添加时间降序</string>
+    <string name="sort_by_artist_asc">歌手升序</string>
+    <string name="sort_by_artist_desc">歌手降序</string>
+    <string name="sort_by_year_asc">年份升序</string>
+    <string name="sort_by_year_desc">年份降序</string>
+    <string name="sort_by_album_artist_asc">专辑歌手升序</string>
+    <string name="sort_by_album_artist_desc">专辑歌手降序</string>
+    <string name="sort_by_random">随机排列</string>
+
+    <!-- 搜索 -->
+    <string name="search_title">搜索</string>
+    <string name="search_placeholder">搜索标题、歌手、专辑或歌单</string>
+    <string name="search_hint">输入关键词以搜索本地歌曲、视频与歌单。</string>
+    <string name="search_empty">未找到匹配的内容。</string>
 
     <!-- 详情页 -->
     <string name="detail_songs_title">全部歌曲</string>
@@ -101,11 +134,30 @@
     <string name="queue_save_dialog_title">保存当前队列为歌单</string>
     <string name="queue_clear_dialog_title">清空播放队列</string>
     <string name="queue_clear_dialog_message">确定清空当前播放队列吗？歌单与本地文件不受影响，但队列顺序需要重新添加。</string>
+    <string name="sleep_timer_action">定时</string>
+    <string name="sleep_timer_status">定时 · 剩余 %1$d 分</string>
+    <string name="sleep_timer_off">关闭定时</string>
+    <string name="sleep_timer_minutes">%1$d 分钟后暂停</string>
 
     <string name="menu_play_now">立即播放</string>
     <string name="menu_play_next">下一首播放</string>
     <string name="menu_add_to_queue">加入队尾</string>
     <string name="menu_add_to_playlist">加入歌单</string>
+    <string name="menu_add_to_favorites">加入我喜欢</string>
+    <string name="menu_remove_from_favorites">移出我喜欢</string>
+    <string name="favorite_state_on">已收藏</string>
+    <string name="favorite_state_off">收藏</string>
+
+    <!-- 收藏与播放统计 -->
+    <string name="favorites_empty">还没有收藏曲目。长按任意曲目并选择「加入我喜欢」，即可在此集中收听。</string>
+    <string name="history_empty">还没有播放记录。开始播放后，最近听过与播放次数最多的曲目会显示在这里。</string>
+    <string name="history_clear_dialog_title">清空播放历史</string>
+    <string name="history_clear_dialog_message">确定清空播放历史与播放计数吗？歌单、收藏与本地文件不受影响，但计数需要重新累积。</string>
+
+    <plurals name="play_count_badge">
+        <item quantity="one">播放 %1$d 次</item>
+        <item quantity="other">播放 %1$d 次</item>
+    </plurals>
 
     <string name="playlist_dialog_title">加入歌单</string>
     <string name="playlist_dialog_empty">还没有歌单，可在下方新建一个歌单。</string>
@@ -136,6 +188,11 @@
     <string name="settings_section_appearance">界面外观</string>
     <string name="settings_full_cover_title">无遮罩完整封面</string>
     <string name="settings_full_cover_summary">开启后播放页以完整形状展示封面，关闭则使用随机杂志遮罩</string>
+    <string name="settings_home_manage_title">首页管理</string>
+    <string name="settings_home_manage_summary">控制首页各分区的显示与隐藏</string>
+    <string name="home_manage_section_order">首页分区</string>
+    <string name="home_manage_order_note">长按并上下拖动调整顺序；右侧开关控制显示与隐藏；歌曲固定位于最后。</string>
+    <string name="home_section_pinned_last">固定末位</string>
 
     <string name="settings_section_language">语言</string>
     <string name="settings_language_title">界面语言</string>

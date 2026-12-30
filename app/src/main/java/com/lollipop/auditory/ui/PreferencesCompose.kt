@@ -104,32 +104,42 @@ fun PreferencesSwitch(
             )
         }
 
-        // 直角开关，与曲目点击行为的方块二选一保持同一视觉语言
+        PreferencesToggle(isChecked = isChecked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** 直角方块开关，供设置行与首页分区行共用。 */
+@Composable
+fun PreferencesToggle(
+    isChecked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(width = 48.dp, height = 26.dp)
+            .background(
+                if (isChecked) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                RectangleShape,
+            )
+            .border(
+                1.5.dp,
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                RectangleShape,
+            )
+            .padding(3.dp)
+            .clickable { onCheckedChange(!isChecked) },
+        contentAlignment = if (isChecked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
         Box(
             modifier = Modifier
-                .size(width = 48.dp, height = 26.dp)
+                .size(18.dp)
                 .background(
-                    if (isChecked) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                    if (isChecked) MaterialTheme.colorScheme.background
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                     RectangleShape,
-                )
-                .border(
-                    1.5.dp,
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                    RectangleShape,
-                )
-                .padding(3.dp),
-            contentAlignment = if (isChecked) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .background(
-                        if (isChecked) MaterialTheme.colorScheme.background
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                        RectangleShape,
-                    ),
-            )
-        }
+                ),
+        )
     }
 }
 

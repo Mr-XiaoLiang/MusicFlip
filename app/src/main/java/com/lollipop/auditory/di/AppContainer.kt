@@ -3,9 +3,15 @@ package com.lollipop.auditory.di
 import android.content.Context
 import androidx.room.Room
 import com.lollipop.auditory.data.db.MusicDatabase
+import com.lollipop.auditory.data.db.RoomFavoriteRepository
+import com.lollipop.auditory.data.db.RoomPlayCounterRepository
+import com.lollipop.auditory.data.db.RoomPlayHistoryRepository
 import com.lollipop.auditory.data.db.RoomPlaylistRepository
 import com.lollipop.auditory.data.store.AppLocaleStore
 import com.lollipop.auditory.data.store.SettingsStore
+import com.lollipop.auditory.library.FavoriteRepository
+import com.lollipop.auditory.library.PlayCounterRepository
+import com.lollipop.auditory.library.PlayHistoryRepository
 import com.lollipop.auditory.library.PlaylistRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +32,8 @@ object AppContainer {
             if (instance != null) return
             val appContext = context.applicationContext
             val database = Room.databaseBuilder(appContext, MusicDatabase::class.java, "musicflip.db")
-                .fallbackToDestructiveMigration()
+                .addMigrations(MusicDatabase.MIGRATION_1_2)
+                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
             val settings = SettingsStore(appContext)
             instance = Container(
@@ -34,6 +41,9 @@ object AppContainer {
                 settings = settings,
                 locale = AppLocaleStore(settings),
                 playlistRepository = RoomPlaylistRepository(database),
+                playHistoryRepository = RoomPlayHistoryRepository(database),
+                playCounterRepository = RoomPlayCounterRepository(database),
+                favoriteRepository = RoomFavoriteRepository(database),
             )
         }
     }
@@ -45,6 +55,9 @@ object AppContainer {
         val settings: SettingsStore,
         val locale: AppLocaleStore,
         val playlistRepository: PlaylistRepository,
+        val playHistoryRepository: PlayHistoryRepository,
+        val playCounterRepository: PlayCounterRepository,
+        val favoriteRepository: FavoriteRepository,
     )
 
 }

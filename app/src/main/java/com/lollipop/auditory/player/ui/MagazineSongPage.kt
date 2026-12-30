@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -60,7 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.palette.graphics.Palette
+import com.lollipop.auditory.R
 import com.lollipop.auditory.data.CoverRepository
+import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.player.state.PlayerController
 import com.lollipop.auditory.player.state.PlayerState
@@ -69,7 +73,9 @@ import com.lollipop.auditory.state.UIStateRepository
 import com.lollipop.auditory.ui.MonetColor
 import com.lollipop.auditory.ui.MonetColor.getOnColor
 import com.lollipop.auditory.ui.NotoVariableFontFamily
+import com.lollipop.auditory.ui.rememberFavoriteState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -144,12 +150,35 @@ fun MagazineSongPage(
 
         @Composable
         fun TopMetaRow() {
+            val isFavorite = rememberFavoriteState(track.id)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AudioFlagBadges(track = track, color = onColor, modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable {
+                            AppContainer.appScope.launch {
+                                AppContainer.get().favoriteRepository.toggle(track)
+                            }
+                        }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isFavorite) R.string.favorite_state_on else R.string.favorite_state_off
+                        ),
+                        fontFamily = NotoVariableFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = onColor,
+                        maxLines = 1,
+                    )
+                }
                 Text(
                     text = "%02d/%02d".format(pageIndex + 1, totalCount.coerceAtLeast(1)),
                     fontFamily = NotoVariableFontFamily,
@@ -331,6 +360,12 @@ fun MagazineSongPage(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
+            LyricsLineView(
+                track = track,
+                controller = controller,
+                color = onColor,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            )
             ProgressRow()
         }
     }
@@ -452,24 +487,11 @@ private fun rememberAutoFitFontSize(
             )
             return layout.size.width <= widthPx && layout.size.height <= heightPx
         }
-        var best = minSp
-        if (fits(maxSp)) {
-            best = maxSp
-        } else {
-            var low = minSp
-            var high = maxSp
-            // 精度约 1sp 即可，减少 CJK 大字号重复排版次数
-            repeat(7) {
-                if (high - low < 1f) return@repeat
-                val mid = (low + high) / 2f
-                if (fits(mid)) {
-                    best = mid
-                    low = mid
-                } else {
-                    high = mid
-                }
-            }
-        }
+        val best = com.lollipop.auditory.data.AutoFitFontSize.solve(
+            minSp = minSp,
+            maxSp = maxSp,
+            fits = ::fits,
+        )
         AutoFitSizeCache.put(cacheKey, best)
         best
     }

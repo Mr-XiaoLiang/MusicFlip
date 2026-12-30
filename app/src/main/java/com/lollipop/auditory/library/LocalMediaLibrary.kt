@@ -21,13 +21,62 @@ class LocalMediaLibrary(
 
     override fun sections(): Flow<List<LibrarySection>> {
         return AudioRepository.audioList.map { songs ->
+            val unknownGenre = context.getString(R.string.unknown_genre)
+            val unknownYear = context.getString(R.string.unknown_year)
+            val folders = songs.groupBy { it.path.substringBeforeLast('/') }
+                .filter { it.key.isNotBlank() }
+                .map { (path, list) ->
+                    LibraryGroup(
+                        id = path,
+                        title = list.firstOrNull()?.folderName?.ifBlank { path.substringAfterLast('/') }
+                            ?: path.substringAfterLast('/'),
+                        subtitle = context.resources.getQuantityString(R.plurals.track_count, list.size, list.size),
+                        request = QueueRequest(sourceId, "folder", path),
+                    )
+                }
+            val genres = songs.groupBy { it.genre.ifBlank { unknownGenre } }
+                .map { (genre, list) ->
+                    LibraryGroup(
+                        id = genre,
+                        title = genre,
+                        subtitle = context.resources.getQuantityString(R.plurals.track_count, list.size, list.size),
+                        request = QueueRequest(sourceId, "genre", genre),
+                    )
+                }
+            val years = songs.groupBy { it.year.takeIf { year -> year > 0 }?.toString() ?: unknownYear }
+                .map { (year, list) ->
+                    LibraryGroup(
+                        id = year,
+                        title = year,
+                        subtitle = context.resources.getQuantityString(R.plurals.track_count, list.size, list.size),
+                        request = QueueRequest(sourceId, "year", year),
+                    )
+                }
             listOf(
+                LibrarySection(
+                    id = "local_folders",
+                    title = context.getString(R.string.section_folders),
+                    kind = LibrarySectionKind.HORIZONTAL_GROUPS,
+                    groups = folders.sortedBy { it.title },
+                ),
+                LibrarySection(
+                    id = "local_genres",
+                    title = context.getString(R.string.section_genres),
+                    kind = LibrarySectionKind.HORIZONTAL_GROUPS,
+                    groups = genres.sortedBy { it.title },
+                ),
+                LibrarySection(
+                    id = "local_years",
+                    title = context.getString(R.string.section_years),
+                    kind = LibrarySectionKind.HORIZONTAL_GROUPS,
+                    groups = years.sortedByDescending { it.title },
+                ),
                 LibrarySection(
                     id = "local_songs",
                     title = context.getString(R.string.section_songs),
                     kind = LibrarySectionKind.VERTICAL_TRACKS,
                     tracks = songs.map(AudioInfo::asTrack),
-                )
+                ),
             )
         }
     }
@@ -45,6 +94,18 @@ class LocalMediaLibrary(
                 songs.filter { artistId != null && it.artistId == artistId }
             }
 
+            "folder" -> songs.filter { it.path.substringBeforeLast('/') == request.collectionId }
+
+            "genre" -> {
+                val unknownGenre = context.getString(R.string.unknown_genre)
+                songs.filter { it.genre.ifBlank { unknownGenre } == request.collectionId }
+            }
+
+            "year" -> {
+                val unknownYear = context.getString(R.string.unknown_year)
+                songs.filter { (it.year.takeIf { year -> year > 0 }?.toString() ?: unknownYear) == request.collectionId }
+            }
+
             else -> songs
         }
         val tracks = filtered.map(AudioInfo::asTrack)
@@ -53,6 +114,8 @@ class LocalMediaLibrary(
             title = when (request.collectionType) {
                 "album" -> filtered.firstOrNull()?.album.orEmpty()
                 "artist" -> filtered.firstOrNull()?.artist.orEmpty()
+                "folder" -> request.collectionId.orEmpty().substringAfterLast('/')
+                "genre", "year" -> request.collectionId.orEmpty()
                 else -> label
             },
             subtitle = context.resources.getQuantityString(R.plurals.track_count, tracks.size, tracks.size),

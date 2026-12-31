@@ -60,13 +60,12 @@ import com.lollipop.auditory.ui.LibraryGroupActionMenuItems
 import com.lollipop.auditory.model.LocalAudioViewModel
 import com.lollipop.auditory.ui.MagazineCardItem
 import com.lollipop.auditory.ui.MagazineCardRail
+import com.lollipop.auditory.ui.MagazineLineSectionTitle
 import com.lollipop.auditory.ui.MagazineMasthead
-import com.lollipop.auditory.ui.MagazineSectionTitle
 import com.lollipop.auditory.ui.MetroSongTile
 import com.lollipop.auditory.ui.Render
 import com.lollipop.auditory.ui.TrackActionMenuItems
 import com.lollipop.auditory.ui.magazineGutter
-import com.lollipop.auditory.ui.SortMenuButton
 import com.lollipop.auditory.ui.metroSongColumns
 import com.lollipop.auditory.ui.rememberTrackInteractionState
 import kotlinx.coroutines.launch
@@ -178,10 +177,9 @@ fun HomePage(
                     HomeSectionId.FAVORITES -> {
                         item {
                             Spacer(modifier = Modifier.height(24.dp))
-                            MagazineSectionTitle(
+                            MagazineLineSectionTitle(
                                 title = stringResource(R.string.section_favorites),
-                                actionLabel = stringResource(R.string.action_all),
-                                onAction = { navController.navigate(AppRoute.FAVORITES) },
+                                onClick = { navController.navigate(AppRoute.FAVORITES) },
                             )
                         }
                         item {
@@ -242,10 +240,9 @@ fun HomePage(
                         if (recent.isNotEmpty()) {
                             item {
                                 Spacer(modifier = Modifier.height(24.dp))
-                                MagazineSectionTitle(
+                                MagazineLineSectionTitle(
                                     title = stringResource(R.string.section_recent),
-                                    actionLabel = stringResource(R.string.action_all),
-                                    onAction = { navController.navigate(AppRoute.HISTORY) },
+                                    onClick = { navController.navigate(AppRoute.HISTORY) },
                                 )
                             }
                             item {
@@ -290,18 +287,7 @@ fun HomePage(
                     HomeSectionId.ALBUMS -> {
                         item {
                             Spacer(modifier = Modifier.height(24.dp))
-                            MagazineSectionTitle(
-                                title = stringResource(R.string.section_albums),
-                                extraAction = {
-                                    SortMenuButton(
-                                        options = SortOrder.Albums.entries.toTypedArray(),
-                                        selected = albumSortOrder,
-                                        onSelect = { order ->
-                                            AppContainer.appScope.launch { settings.setAlbumSortOrder(order) }
-                                        },
-                                    )
-                                },
-                            )
+                            MagazineLineSectionTitle(title = stringResource(R.string.section_albums))
                         }
                         item {
                             val albums = SortOrderResolver.sortAlbums(
@@ -339,18 +325,7 @@ fun HomePage(
                     HomeSectionId.ARTISTS -> {
                         item {
                             Spacer(modifier = Modifier.height(24.dp))
-                            MagazineSectionTitle(
-                                title = stringResource(R.string.section_artists),
-                                extraAction = {
-                                    SortMenuButton(
-                                        options = SortOrder.Artists.entries.toTypedArray(),
-                                        selected = artistSortOrder,
-                                        onSelect = { order ->
-                                            AppContainer.appScope.launch { settings.setArtistSortOrder(order) }
-                                        },
-                                    )
-                                },
-                            )
+                            MagazineLineSectionTitle(title = stringResource(R.string.section_artists))
                         }
                         item {
                             val artists = SortOrderResolver.sortArtists(
@@ -387,10 +362,9 @@ fun HomePage(
                     HomeSectionId.PLAYLISTS -> {
                         item {
                             Spacer(modifier = Modifier.height(24.dp))
-                            MagazineSectionTitle(
+                            MagazineLineSectionTitle(
                                 title = stringResource(R.string.section_playlists),
-                                actionLabel = stringResource(R.string.action_all),
-                                onAction = { navController.navigate(AppRoute.PLAYLISTS) },
+                                onClick = { navController.navigate(AppRoute.PLAYLISTS) },
                             )
                         }
                         item {
@@ -475,7 +449,7 @@ fun HomePage(
                         if (videoQueue.tracks.isNotEmpty()) {
                             item {
                                 Spacer(modifier = Modifier.height(24.dp))
-                                MagazineSectionTitle(title = videoSectionTitle)
+                                MagazineLineSectionTitle(title = videoSectionTitle)
                             }
                             item {
                                 MagazineCardRail(
@@ -517,19 +491,9 @@ fun HomePage(
                     HomeSectionId.SONGS -> {
                         item {
                             Spacer(modifier = Modifier.height(24.dp))
-                            MagazineSectionTitle(
+                            MagazineLineSectionTitle(
                                 title = stringResource(R.string.section_songs),
-                                actionLabel = stringResource(R.string.action_all),
-                                onAction = { navController.navigate(AppRoute.SONGS) },
-                                extraAction = {
-                                    SortMenuButton(
-                                        options = SortOrder.Songs.entries.toTypedArray(),
-                                        selected = songSortOrder,
-                                        onSelect = { order ->
-                                            AppContainer.appScope.launch { settings.setSongSortOrder(order) }
-                                        },
-                                    )
-                                },
+                                onClick = { navController.navigate(AppRoute.SONGS) },
                             )
                         }
                         val chunked = localQueue.tracks.chunked(songColumns)
@@ -635,7 +599,7 @@ private fun LazyListScope.libraryGroupSection(
     if (groups.isEmpty() || library == null) return
     item {
         Spacer(modifier = Modifier.height(24.dp))
-        MagazineSectionTitle(title = title)
+        MagazineLineSectionTitle(title = title)
     }
     item {
         MagazineCardRail(

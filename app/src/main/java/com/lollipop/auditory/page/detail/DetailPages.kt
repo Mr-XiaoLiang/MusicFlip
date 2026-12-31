@@ -106,6 +106,7 @@ internal fun TrackListColumn(
                     title = title,
                     subtitle = subtitle,
                     onBack = { navController.popBackStack() },
+                    extraAction = extraHeaderAction,
                 )
             }
             val chunks = queue.tracks.chunked(songColumns)

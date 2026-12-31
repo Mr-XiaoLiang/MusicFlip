@@ -55,7 +55,6 @@
     <string name="section_favorites">Favorites</string>
     <string name="section_recent">Recently played</string>
     <string name="section_history">Play history</string>
-    <string name="section_most_played">Most played</string>
     <string name="queue_local_title">Local music</string>
     <string name="queue_empty_title">Empty queue</string>
 
@@ -153,6 +152,8 @@
     <string name="history_empty">No play history yet. Recently played and most played tracks will appear here once playback starts.</string>
     <string name="history_clear_dialog_title">Clear play history</string>
     <string name="history_clear_dialog_message">Clear play history and play counts? Playlists, favorites and local files are not affected, but counts will start over.</string>
+    <string name="history_sort_time">By time</string>
+    <string name="history_sort_count">By count</string>
 
     <plurals name="play_count_badge">
         <item quantity="one">Played %1$d time</item>

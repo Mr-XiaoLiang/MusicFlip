@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -50,11 +51,46 @@ class SettingsStore(context: Context) {
         put(Keys.SLEEP_TIMER_END_AT, endAt)
     }
 
-    suspend fun savePlaybackPosition(queueId: String, trackId: String, positionMs: Long) {
+    /** 清空队列后同步清除恢复快照，避免重启后恢复已被清空的队列。 */
+    suspend fun clearPlaybackQueue() {
+        dataStore.edit { preferences ->
+            preferences.remove(Keys.LAST_QUEUE_ID)
+            preferences.remove(Keys.LAST_QUEUE_TITLE)
+            preferences.remove(Keys.LAST_QUEUE_SUBTITLE)
+            preferences.remove(Keys.LAST_QUEUE_TRACKS)
+            preferences.remove(Keys.LAST_INDEX)
+            preferences.remove(Keys.LAST_TRACK_ID)
+            preferences.remove(Keys.LAST_POSITION_MS)
+        }
+    }
+
+    /** 仅更新播放进度，避免高频重写完整队列快照。 */
+    suspend fun savePlaybackPosition(positionMs: Long) {
+        dataStore.edit { preferences ->
+            preferences[Keys.LAST_POSITION_MS] = positionMs
+        }
+    }
+
+    /** 队列、当前索引或播放模式变化时写入完整队列快照，供重启后恢复整个播放列表。 */
+    suspend fun savePlaybackQueue(
+        queueId: String,
+        title: String,
+        subtitle: String,
+        encodedTracks: String,
+        index: Int,
+        trackId: String,
+        positionMs: Long,
+        playMode: String,
+    ) {
         dataStore.edit { preferences ->
             preferences[Keys.LAST_QUEUE_ID] = queueId
+            preferences[Keys.LAST_QUEUE_TITLE] = title
+            preferences[Keys.LAST_QUEUE_SUBTITLE] = subtitle
+            preferences[Keys.LAST_QUEUE_TRACKS] = encodedTracks
+            preferences[Keys.LAST_INDEX] = index
             preferences[Keys.LAST_TRACK_ID] = trackId
             preferences[Keys.LAST_POSITION_MS] = positionMs
+            preferences[Keys.PLAY_MODE] = playMode
         }
     }
 
@@ -124,6 +160,10 @@ class SettingsStore(context: Context) {
         val ALBUM_SORT_ORDER = stringPreferencesKey("album_sort_order")
         val ARTIST_SORT_ORDER = stringPreferencesKey("artist_sort_order")
         val LAST_QUEUE_ID = stringPreferencesKey("last_queue_id")
+        val LAST_QUEUE_TITLE = stringPreferencesKey("last_queue_title")
+        val LAST_QUEUE_SUBTITLE = stringPreferencesKey("last_queue_subtitle")
+        val LAST_QUEUE_TRACKS = stringPreferencesKey("last_queue_tracks")
+        val LAST_INDEX = intPreferencesKey("last_index")
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         val SLEEP_TIMER_END_AT = longPreferencesKey("sleep_timer_end_at")
@@ -142,6 +182,10 @@ class SettingsStore(context: Context) {
         const val ALBUM_SORT_ORDER = "BY_TITLE_ASC"
         const val ARTIST_SORT_ORDER = "BY_TITLE_ASC"
         const val LAST_QUEUE_ID = ""
+        const val LAST_QUEUE_TITLE = ""
+        const val LAST_QUEUE_SUBTITLE = ""
+        const val LAST_QUEUE_TRACKS = ""
+        const val LAST_INDEX = 0
         const val LAST_TRACK_ID = ""
         const val LAST_POSITION_MS = 0L
         const val SLEEP_TIMER_END_AT = 0L

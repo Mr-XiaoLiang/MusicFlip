@@ -55,7 +55,6 @@
     <string name="section_favorites">我喜欢</string>
     <string name="section_recent">最近播放</string>
     <string name="section_history">播放历史</string>
-    <string name="section_most_played">播放最多</string>
     <string name="queue_local_title">本地歌曲</string>
     <string name="queue_empty_title">空队列</string>
 
@@ -153,6 +152,8 @@
     <string name="history_empty">还没有播放记录。开始播放后，最近听过与播放次数最多的曲目会显示在这里。</string>
     <string name="history_clear_dialog_title">清空播放历史</string>
     <string name="history_clear_dialog_message">确定清空播放历史与播放计数吗？歌单、收藏与本地文件不受影响，但计数需要重新累积。</string>
+    <string name="history_sort_time">按时间</string>
+    <string name="history_sort_count">按次数</string>
 
     <plurals name="play_count_badge">
         <item quantity="one">播放 %1$d 次</item>

@@ -69,6 +69,7 @@ class AudioService : MediaSessionService() {
     private var sleepTimerEndAt: Long = 0L
     private var resumeRestored = false
     private var lastPositionSaveAt = 0L
+    private var lastSavedQueueSignature: Int? = null
 
     /** 单曲循环或播放结束时重置记录锚点，使同一曲目再次播放能够重新计数。 */
     private val playbackRecordListener = object : Player.Listener {
@@ -122,23 +123,50 @@ class AudioService : MediaSessionService() {
                 val track = state.currentTrack
                 if (track == null) {
                     lastRecordedTrackId = null
+                    if (state.queue.tracks.isEmpty() && lastSavedQueueSignature != Int.MIN_VALUE) {
+                        lastSavedQueueSignature = Int.MIN_VALUE
+                        AppContainer.appScope.launch { AppContainer.get().settings.clearPlaybackQueue() }
+                    }
                     return@collect
                 }
                 if (state.isPlaying && track.id != lastRecordedTrackId) {
                     lastRecordedTrackId = track.id
                     recordPlayback(track)
                 }
-                savePlaybackPosition(state.queue.id, track.id, state.positionMs, state.isPlaying)
+                savePlaybackState(state)
             }
         }
     }
 
-    private fun savePlaybackPosition(queueId: String, trackId: String, positionMs: Long, isPlaying: Boolean) {
+    /** 队列/索引/模式变化时写入完整队列快照；仅进度变化时限频更新进度字段。 */
+    private fun savePlaybackState(state: PlayerState) {
+        val track = state.currentTrack ?: return
+        val queue = state.queue
+        val signature = ((queue.id.hashCode() * 31 + queue.tracks.hashCode()) * 31 + state.currentIndex) * 31 +
+            state.playMode.ordinal
         val now = System.currentTimeMillis()
-        if (isPlaying && now - lastPositionSaveAt < 5_000L) return
-        lastPositionSaveAt = now
         val settings = AppContainer.get().settings
-        AppContainer.appScope.launch { settings.savePlaybackPosition(queueId, trackId, positionMs) }
+        if (signature != lastSavedQueueSignature) {
+            lastSavedQueueSignature = signature
+            lastPositionSaveAt = now
+            val encodedTracks = TrackCodec.encode(queue.tracks)
+            AppContainer.appScope.launch {
+                settings.savePlaybackQueue(
+                    queueId = queue.id,
+                    title = queue.title,
+                    subtitle = queue.subtitle,
+                    encodedTracks = encodedTracks,
+                    index = state.currentIndex,
+                    trackId = track.id,
+                    positionMs = state.positionMs,
+                    playMode = state.playMode.name,
+                )
+            }
+            return
+        }
+        if (state.isPlaying && now - lastPositionSaveAt < 5_000L) return
+        lastPositionSaveAt = now
+        AppContainer.appScope.launch { settings.savePlaybackPosition(state.positionMs) }
     }
 
     private fun restorePlayback() {
@@ -146,16 +174,47 @@ class AudioService : MediaSessionService() {
         val out = output ?: return
         AppContainer.appScope.launch {
             val preferences = settings.preferences.first()
-            val trackId = preferences[SettingsStore.Keys.LAST_TRACK_ID].orEmpty()
-            val queueId = preferences[SettingsStore.Keys.LAST_QUEUE_ID].orEmpty()
+            val savedTrackId = preferences[SettingsStore.Keys.LAST_TRACK_ID].orEmpty()
+            val savedTracks = TrackCodec.decode(preferences[SettingsStore.Keys.LAST_QUEUE_TRACKS].orEmpty())
+            val catalog = PlayerStateRepository.catalog.value
+            val restoredTracks = if (savedTracks.isNotEmpty()) {
+                savedTracks.map { saved -> catalog[saved.id] ?: saved }
+            } else {
+                listOfNotNull(catalog[savedTrackId])
+            }
+            if (restoredTracks.isEmpty()) return@launch
+            val queueId = preferences[SettingsStore.Keys.LAST_QUEUE_ID].orEmpty().ifBlank { "local/all" }
+            val savedIndex = preferences[SettingsStore.Keys.LAST_INDEX] ?: SettingsStore.Defaults.LAST_INDEX
+            var index = savedIndex.coerceIn(0, restoredTracks.lastIndex)
+            if (savedTrackId.isNotBlank() && restoredTracks[index].id != savedTrackId) {
+                val found = restoredTracks.indexOfFirst { it.id == savedTrackId }
+                if (found >= 0) index = found
+            }
+            val track = restoredTracks[index]
             val positionMs = preferences[SettingsStore.Keys.LAST_POSITION_MS]
                 ?: SettingsStore.Defaults.LAST_POSITION_MS
-            if (trackId.isBlank() || queueId.isBlank()) return@launch
-            val track = PlayerStateRepository.catalog.value[trackId] ?: return@launch
             val safePosition = if (track.duration > 0L) positionMs.coerceAtMost(track.duration - 1L) else positionMs
-            queueMeta = PlayQueue(queueId, "", "", listOf(track))
-            originalTracks = listOf(track)
-            out.applyQueue(queueMeta, 0, safePosition.coerceAtLeast(0L), playWhenReady = false)
+            val restoredMode = runCatching {
+                PlayMode.valueOf(
+                    preferences[SettingsStore.Keys.PLAY_MODE] ?: SettingsStore.Defaults.PLAY_MODE,
+                )
+            }.getOrDefault(PlayMode.SEQUENTIAL)
+            queueMeta = PlayQueue(
+                id = queueId,
+                title = preferences[SettingsStore.Keys.LAST_QUEUE_TITLE].orEmpty(),
+                subtitle = preferences[SettingsStore.Keys.LAST_QUEUE_SUBTITLE].orEmpty(),
+                tracks = restoredTracks,
+            )
+            originalTracks = restoredTracks
+            playMode = restoredMode
+            out.sessionPlayer?.repeatMode = when (restoredMode) {
+                PlayMode.REPEAT_ONE -> Player.REPEAT_MODE_ONE
+                PlayMode.REPEAT_ALL -> Player.REPEAT_MODE_ALL
+                else -> Player.REPEAT_MODE_OFF
+            }
+            lastSavedQueueSignature = ((queueMeta.id.hashCode() * 31 + restoredTracks.hashCode()) * 31 + index) * 31 +
+                restoredMode.ordinal
+            out.applyQueue(queueMeta, index, safePosition.coerceAtLeast(0L), playWhenReady = false)
             publishState()
         }
     }

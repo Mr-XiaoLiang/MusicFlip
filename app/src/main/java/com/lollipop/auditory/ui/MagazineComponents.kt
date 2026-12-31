@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -183,6 +184,71 @@ private fun MagazineBackArrow(
                 ),
             )
         }
+    }
+}
+
+/**
+ * 首页分区标题：标题右侧到内容右边缘画一条连续直线；
+ * 传入 onClick 表示有详情页可跳转，此时右端带箭头且整行可点击。
+ */
+@Composable
+fun MagazineLineSectionTitle(
+    title: String,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val color = MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            fontFamily = NotoVariableFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(color.copy(alpha = 0.8f)),
+        )
+        if (onClick != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            SectionChevron(color = color)
+        }
+    }
+}
+
+@Composable
+private fun SectionChevron(color: Color) {
+    Canvas(modifier = Modifier.size(width = 9.dp, height = 14.dp)) {
+        val stroke = 1.4.dp.toPx()
+        val inset = stroke / 2f
+        val w = size.width
+        val h = size.height
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(inset, inset)
+            lineTo(w - inset, h / 2f)
+            lineTo(inset, h - inset)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = stroke,
+                cap = StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
     }
 }
 

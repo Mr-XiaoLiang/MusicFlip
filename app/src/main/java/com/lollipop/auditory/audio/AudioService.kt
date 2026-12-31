@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.Player
@@ -19,10 +21,8 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.lollipop.auditory.R
-import com.lollipop.auditory.data.store.SettingsStore
 import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.PlayQueue
-import com.lollipop.auditory.library.PlaylistEditing
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.library.TrackCodec
 import com.lollipop.auditory.output.AudioOutput
@@ -33,16 +33,16 @@ import com.lollipop.auditory.output.OutputRouter
 import com.lollipop.auditory.player.state.EnqueuePosition
 import com.lollipop.auditory.player.state.PlayMode
 import com.lollipop.auditory.player.state.PlayerCommands
-import com.lollipop.auditory.player.state.QueueEditing
 import com.lollipop.auditory.player.state.PlayerState
-import com.lollipop.auditory.player.state.PlayerStateRepository
+import com.lollipop.auditory.player.state.QueueEditing
+import com.lollipop.auditory.player.state.QueueOrder
+import com.lollipop.auditory.state.LibraryBootstrap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -55,19 +55,25 @@ class AudioService : MediaSessionService() {
         const val EMPTY_NOTIFICATION_ID = 233
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val container get() = AppContainer.get()
+    private val stateStore get() = container.playbackState
+
     private var mediaSession: MediaSession? = null
     private var output: AudioOutput? = null
-    private val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var queueMeta = PlayQueue("local/all", "")
-    private var originalTracks: List<Track> = emptyList()
+    private var queueOrder: QueueOrder = QueueOrder.of(emptyList())
     private var playMode: PlayMode = PlayMode.SEQUENTIAL
     private var gaplessOffloadEnabled: Boolean = true
     private var offloadEnabled: Boolean = true
+    private var bitPerfectEnabled: Boolean = true
     private var lastRecordedTrackId: String? = null
     private var sleepTimerJob: Job? = null
     private var sleepTimerEndAt: Long = 0L
     private var resumeRestored = false
+    private var playbackInitialized = false
     private var lastPositionSaveAt = 0L
     private var lastSavedQueueSignature: Int? = null
 
@@ -82,12 +88,14 @@ class AudioService : MediaSessionService() {
                 oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
                 newPosition.positionMs < oldPosition.positionMs
             ) {
-                lastRecordedTrackId = null
+                mainHandler.post { lastRecordedTrackId = null }
             }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED) lastRecordedTrackId = null
+            if (playbackState == Player.STATE_ENDED) {
+                mainHandler.post { lastRecordedTrackId = null }
+            }
         }
     }
 
@@ -95,37 +103,45 @@ class AudioService : MediaSessionService() {
         super.onCreate()
         createOutput()
         createNotificationChannel()
-        PlayerStateRepository.onCatalogUpdated = {
-            publishState()
-            if (!resumeRestored && PlayerStateRepository.catalog.value.isNotEmpty()) {
-                resumeRestored = true
-                restorePlayback()
-            }
-        }
         preloadScope.launch {
-            val preferences = AppContainer.get().settings.preferences.first()
-            offloadEnabled = preferences[SettingsStore.Keys.OFFLOAD_ENABLED]
-                ?: SettingsStore.Defaults.OFFLOAD_ENABLED
-            gaplessOffloadEnabled = preferences[SettingsStore.Keys.GAPLESS_OFFLOAD_ENABLED]
-                ?: SettingsStore.Defaults.GAPLESS_OFFLOAD_ENABLED
-            val savedTimerEndAt = preferences[SettingsStore.Keys.SLEEP_TIMER_END_AT]
-                ?: SettingsStore.Defaults.SLEEP_TIMER_END_AT
+            val boot = container.settings.readBootPreferences()
+            offloadEnabled = boot.offloadEnabled
+            gaplessOffloadEnabled = boot.gaplessOffloadEnabled
+            bitPerfectEnabled = boot.bitPerfectEnabled
             output?.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
+            output?.setBitPerfectEnabled(bitPerfectEnabled)
+            val savedTimerEndAt = boot.sleepTimerEndAt
             if (savedTimerEndAt > System.currentTimeMillis()) {
                 scheduleSleepTimer(savedTimerEndAt)
             } else if (savedTimerEndAt > 0L) {
-                AppContainer.appScope.launch { AppContainer.get().settings.setSleepTimerEndAt(0L) }
+                AppContainer.appScope.launch { container.settings.setSleepTimerEndAt(0L) }
             }
             publishState()
         }
         preloadScope.launch {
-            PlayerStateRepository.state.collect { state ->
+            // 断点续播不依赖界面：服务启动时按已授权限刷新曲库并发布目录
+            LibraryBootstrap.loadIfPermitted(applicationContext)
+            container.catalog.publishNow()
+            if (!resumeRestored) {
+                resumeRestored = true
+                try {
+                    restorePlayback()
+                } finally {
+                    playbackInitialized = true
+                }
+            }
+        }
+        preloadScope.launch {
+            stateStore.state.collect { state ->
                 val track = state.currentTrack
                 if (track == null) {
                     lastRecordedTrackId = null
-                    if (state.queue.tracks.isEmpty() && lastSavedQueueSignature != Int.MIN_VALUE) {
+                    if (playbackInitialized &&
+                        state.queue.tracks.isEmpty() &&
+                        lastSavedQueueSignature != Int.MIN_VALUE
+                    ) {
                         lastSavedQueueSignature = Int.MIN_VALUE
-                        AppContainer.appScope.launch { AppContainer.get().settings.clearPlaybackQueue() }
+                        AppContainer.appScope.launch { container.settings.clearPlaybackQueue() }
                     }
                     return@collect
                 }
@@ -145,7 +161,7 @@ class AudioService : MediaSessionService() {
         val signature = ((queue.id.hashCode() * 31 + queue.tracks.hashCode()) * 31 + state.currentIndex) * 31 +
             state.playMode.ordinal
         val now = System.currentTimeMillis()
-        val settings = AppContainer.get().settings
+        val settings = container.settings
         if (signature != lastSavedQueueSignature) {
             lastSavedQueueSignature = signature
             lastPositionSaveAt = now
@@ -169,54 +185,51 @@ class AudioService : MediaSessionService() {
         AppContainer.appScope.launch { settings.savePlaybackPosition(state.positionMs) }
     }
 
-    private fun restorePlayback() {
-        val settings = AppContainer.get().settings
+    private suspend fun restorePlayback() {
         val out = output ?: return
-        AppContainer.appScope.launch {
-            val preferences = settings.preferences.first()
-            val savedTrackId = preferences[SettingsStore.Keys.LAST_TRACK_ID].orEmpty()
-            val savedTracks = TrackCodec.decode(preferences[SettingsStore.Keys.LAST_QUEUE_TRACKS].orEmpty())
-            val catalog = PlayerStateRepository.catalog.value
-            val restoredTracks = if (savedTracks.isNotEmpty()) {
-                savedTracks.map { saved -> catalog[saved.id] ?: saved }
-            } else {
-                listOfNotNull(catalog[savedTrackId])
-            }
-            if (restoredTracks.isEmpty()) return@launch
-            val queueId = preferences[SettingsStore.Keys.LAST_QUEUE_ID].orEmpty().ifBlank { "local/all" }
-            val savedIndex = preferences[SettingsStore.Keys.LAST_INDEX] ?: SettingsStore.Defaults.LAST_INDEX
-            var index = savedIndex.coerceIn(0, restoredTracks.lastIndex)
-            if (savedTrackId.isNotBlank() && restoredTracks[index].id != savedTrackId) {
-                val found = restoredTracks.indexOfFirst { it.id == savedTrackId }
-                if (found >= 0) index = found
-            }
-            val track = restoredTracks[index]
-            val positionMs = preferences[SettingsStore.Keys.LAST_POSITION_MS]
-                ?: SettingsStore.Defaults.LAST_POSITION_MS
-            val safePosition = if (track.duration > 0L) positionMs.coerceAtMost(track.duration - 1L) else positionMs
-            val restoredMode = runCatching {
-                PlayMode.valueOf(
-                    preferences[SettingsStore.Keys.PLAY_MODE] ?: SettingsStore.Defaults.PLAY_MODE,
-                )
-            }.getOrDefault(PlayMode.SEQUENTIAL)
-            queueMeta = PlayQueue(
-                id = queueId,
-                title = preferences[SettingsStore.Keys.LAST_QUEUE_TITLE].orEmpty(),
-                subtitle = preferences[SettingsStore.Keys.LAST_QUEUE_SUBTITLE].orEmpty(),
-                tracks = restoredTracks,
-            )
-            originalTracks = restoredTracks
-            playMode = restoredMode
-            out.sessionPlayer?.repeatMode = when (restoredMode) {
-                PlayMode.REPEAT_ONE -> Player.REPEAT_MODE_ONE
-                PlayMode.REPEAT_ALL -> Player.REPEAT_MODE_ALL
-                else -> Player.REPEAT_MODE_OFF
-            }
-            lastSavedQueueSignature = ((queueMeta.id.hashCode() * 31 + restoredTracks.hashCode()) * 31 + index) * 31 +
-                restoredMode.ordinal
-            out.applyQueue(queueMeta, index, safePosition.coerceAtLeast(0L), playWhenReady = false)
-            publishState()
+        val snapshot = container.settings.readBootPreferences().playback ?: return
+        // 读取偏好期间若用户已发起播放，则以用户操作为准，不覆盖当前队列
+        if (queueOrder.original.isNotEmpty()) return
+        val savedTracks = TrackCodec.decode(snapshot.encodedTracks)
+        val catalog = stateStore.catalog.value
+        val restoredTracks = if (savedTracks.isNotEmpty()) {
+            savedTracks.map { saved -> catalog[saved.id] ?: saved }
+        } else {
+            listOfNotNull(catalog[snapshot.trackId])
         }
+        if (restoredTracks.isEmpty()) return
+        var index = snapshot.index.coerceIn(0, restoredTracks.lastIndex)
+        if (snapshot.trackId.isNotBlank() && restoredTracks[index].id != snapshot.trackId) {
+            val found = restoredTracks.indexOfFirst { it.id == snapshot.trackId }
+            if (found >= 0) index = found
+        }
+        val track = restoredTracks[index]
+        val safePosition = if (track.duration > 0L) {
+            snapshot.positionMs.coerceAtMost(track.duration - 1L)
+        } else {
+            snapshot.positionMs
+        }
+        val restoredMode = runCatching { PlayMode.valueOf(snapshot.playMode) }
+            .getOrDefault(PlayMode.SEQUENTIAL)
+        queueOrder = QueueOrder.of(restoredTracks)
+        queueMeta = PlayQueue(
+            id = snapshot.queueId,
+            title = snapshot.title,
+            subtitle = snapshot.subtitle,
+            tracks = restoredTracks,
+        )
+        playMode = restoredMode
+        out.sessionPlayer?.repeatMode = restoredMode.toRepeatMode()
+        lastSavedQueueSignature = ((queueMeta.id.hashCode() * 31 + restoredTracks.hashCode()) * 31 + index) * 31 +
+            restoredMode.ordinal
+        out.applyQueue(queueMeta, index, safePosition.coerceAtLeast(0L), playWhenReady = false)
+        publishState()
+    }
+
+    private fun PlayMode.toRepeatMode(): Int = when (this) {
+        PlayMode.REPEAT_ONE -> Player.REPEAT_MODE_ONE
+        PlayMode.REPEAT_ALL -> Player.REPEAT_MODE_ALL
+        else -> Player.REPEAT_MODE_OFF
     }
 
     private fun scheduleSleepTimer(endAt: Long) {
@@ -234,14 +247,13 @@ class AudioService : MediaSessionService() {
             sleepTimerJob = null
             sleepTimerEndAt = 0L
             publishState()
-            AppContainer.appScope.launch { AppContainer.get().settings.setSleepTimerEndAt(0L) }
+            AppContainer.appScope.launch { container.settings.setSleepTimerEndAt(0L) }
         }
         publishState()
-        AppContainer.appScope.launch { AppContainer.get().settings.setSleepTimerEndAt(endAt) }
+        AppContainer.appScope.launch { container.settings.setSleepTimerEndAt(endAt) }
     }
 
     private fun recordPlayback(track: Track) {
-        val container = AppContainer.get()
         val now = System.currentTimeMillis()
         AppContainer.appScope.launch {
             container.playHistoryRepository.record(track, now)
@@ -254,11 +266,11 @@ class AudioService : MediaSessionService() {
         val out = OutputRouter.create(applicationContext, OutputRouteKind.STANDARD)
         out.addListener(object : AudioOutputListener {
             override fun onStateChanged(state: AudioOutputState) {
-                publishState()
+                postToMain { publishState() }
             }
 
             override fun onProgressChanged(positionMs: Long) {
-                publishState(positionMs)
+                postToMain { publishState(positionMs) }
             }
         })
         out.sessionPlayer?.addListener(playbackRecordListener)
@@ -267,6 +279,14 @@ class AudioService : MediaSessionService() {
             .setCallback(SessionCallback())
             .build()
         out.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
+    }
+
+    private fun postToMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -350,13 +370,13 @@ class AudioService : MediaSessionService() {
         when (command.customAction) {
             PlayerCommands.SET_QUEUE.customAction -> {
                 val tracks = TrackCodec.decode(args.getString(PlayerCommands.ARG_QUEUE_TRACKS).orEmpty())
+                queueOrder = QueueOrder.of(tracks)
                 queueMeta = PlayQueue(
                     id = args.getString(PlayerCommands.ARG_QUEUE_ID).orEmpty(),
                     title = args.getString(PlayerCommands.ARG_QUEUE_TITLE).orEmpty(),
                     subtitle = args.getString(PlayerCommands.ARG_QUEUE_SUBTITLE).orEmpty(),
                     tracks = tracks,
                 )
-                originalTracks = tracks
                 val startIndex = args.getInt(PlayerCommands.ARG_START_INDEX, 0)
                 val startPositionMs = args.getLong(PlayerCommands.ARG_START_POSITION, 0L)
                 out.applyQueue(queueMeta, startIndex, startPositionMs, playWhenReady = true)
@@ -397,8 +417,8 @@ class AudioService : MediaSessionService() {
             }
 
             PlayerCommands.CLEAR_QUEUE.customAction -> {
+                queueOrder = QueueOrder.of(emptyList())
                 queueMeta = queueMeta.copy(tracks = emptyList())
-                originalTracks = emptyList()
                 out.applyQueue(queueMeta, 0, 0L, playWhenReady = false)
                 publishState()
             }
@@ -415,58 +435,51 @@ class AudioService : MediaSessionService() {
                 publishState()
             }
 
+            PlayerCommands.SET_BIT_PERFECT.customAction -> {
+                bitPerfectEnabled = args.getBoolean(PlayerCommands.ARG_ENABLED, true)
+                out.setBitPerfectEnabled(bitPerfectEnabled)
+                publishState()
+            }
+
             PlayerCommands.SET_SLEEP_TIMER.customAction -> {
                 scheduleSleepTimer(args.getLong(PlayerCommands.ARG_END_AT, 0L))
             }
         }
     }
 
-
     private fun setPlayMode(out: AudioOutput, mode: PlayMode) {
-        val currentId = currentTrackId(out)
+        val currentIndex = out.state.currentIndex
+        val currentOrigin = queueOrder.origins.getOrNull(currentIndex)
         playMode = mode
-        out.sessionPlayer?.repeatMode = when (mode) {
-            PlayMode.REPEAT_ONE -> Player.REPEAT_MODE_ONE
-            PlayMode.REPEAT_ALL -> Player.REPEAT_MODE_ALL
-            else -> Player.REPEAT_MODE_OFF
-        }
-        val tracks = when (mode) {
-            PlayMode.SHUFFLE -> {
-                if (originalTracks.isEmpty()) originalTracks = queueMeta.tracks
-                QueueEditing.modeTracks(originalTracks, mode, Random(System.currentTimeMillis()))
+        out.sessionPlayer?.repeatMode = mode.toRepeatMode()
+        if (queueOrder.original.isNotEmpty()) {
+            val nextOrder = QueueEditing.modeOrder(queueOrder, mode, Random(System.currentTimeMillis()))
+            val targetIndex = currentOrigin
+                ?.let { origin -> nextOrder.origins.indexOf(origin) }
+                ?.takeIf { it >= 0 }
+                ?: currentIndex.coerceIn(0, nextOrder.origins.lastIndex)
+            if (nextOrder != queueOrder || targetIndex != currentIndex) {
+                queueOrder = nextOrder
+                queueMeta = queueMeta.copy(tracks = nextOrder.active)
+                out.applyQueue(queueMeta, targetIndex, out.currentPosition, out.state.isPlaying)
             }
-            else -> originalTracks
-        }
-        val targetIndex = tracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-        if (tracks.isNotEmpty()) {
-            queueMeta = queueMeta.copy(tracks = tracks)
-            out.applyQueue(queueMeta, minOf(targetIndex, tracks.lastIndex), out.currentPosition, out.state.isPlaying)
         }
         publishState()
     }
 
     private fun enqueueTracks(out: AudioOutput, incoming: List<Track>, position: EnqueuePosition) {
         if (incoming.isEmpty()) return
-        val wasEmpty = queueMeta.tracks.isEmpty()
-        val currentId = currentTrackId(out)
-        val (active, original) = QueueEditing.enqueue(
-            active = queueMeta.tracks,
-            original = originalTracks,
-            incoming = incoming,
-            position = position,
-            currentTrackId = currentId,
-        )
-        queueMeta = queueMeta.copy(tracks = active)
-        originalTracks = original
+        val wasEmpty = queueOrder.active.isEmpty()
+        val oldCount = queueOrder.active.size
+        val currentIndex = if (wasEmpty) -1 else out.state.currentIndex.coerceIn(0, oldCount - 1)
+        val nextOrder = QueueEditing.enqueue(queueOrder, incoming, position, currentIndex)
+        queueOrder = nextOrder
+        queueMeta = queueMeta.copy(tracks = nextOrder.active)
         if (wasEmpty) {
             out.applyQueue(queueMeta, 0, 0L, playWhenReady = true)
         } else {
             when (position) {
-                EnqueuePosition.NEXT -> {
-                    val currentIndex = active.indexOfFirst { it.id == currentId }
-                    val insertIndex = if (currentIndex >= 0) currentIndex + 1 else active.size - incoming.size
-                    out.insertItems(insertIndex, incoming)
-                }
+                EnqueuePosition.NEXT -> out.insertItems((currentIndex + 1).coerceIn(0, out.mediaItemCount), incoming)
                 EnqueuePosition.END -> out.appendItems(incoming)
             }
         }
@@ -474,39 +487,26 @@ class AudioService : MediaSessionService() {
     }
 
     private fun moveQueueItem(out: AudioOutput, from: Int, to: Int) {
-        val tracks = queueMeta.tracks
-        val moved = tracks.getOrNull(from) ?: return
-        if (to !in tracks.indices || from == to) return
-        val edited = PlaylistEditing.move(tracks, from, to)
-        originalTracks = originalTracks.toMutableList().also { list ->
-            val originalPos = list.indexOfFirst { it.id == moved.id }
-            if (originalPos >= 0) {
-                val item = list.removeAt(originalPos)
-                list.add(to.coerceAtMost(list.lastIndex), item)
-            }
-        }
-        queueMeta = queueMeta.copy(tracks = edited)
+        val nextOrder = QueueEditing.move(queueOrder, from, to)
+        if (nextOrder == queueOrder) return
+        queueOrder = nextOrder
+        queueMeta = queueMeta.copy(tracks = nextOrder.active)
         out.moveItem(from, to)
         publishState()
     }
 
     private fun removeQueueItem(out: AudioOutput, index: Int) {
-        val tracks = queueMeta.tracks
-        if (index !in tracks.indices) return
-        val removed = tracks[index]
-        originalTracks = originalTracks.filterNot { it.id == removed.id }
-        queueMeta = queueMeta.copy(tracks = tracks.toMutableList().also { it.removeAt(index) })
+        if (index !in queueOrder.active.indices) return
+        val nextOrder = QueueEditing.remove(queueOrder, index)
+        queueOrder = nextOrder
+        queueMeta = queueMeta.copy(tracks = nextOrder.active)
         out.removeItem(index)
         publishState()
     }
 
-    private fun currentTrackId(out: AudioOutput): String? {
-        return queueMeta.tracks.getOrNull(out.state.currentIndex)?.id
-    }
-
     private fun publishState(positionOverride: Long? = null) {
         val out = output ?: return
-        PlayerStateRepository.publishState(
+        stateStore.publishState(
             PlayerState(
                 queue = queueMeta,
                 currentIndex = out.state.currentIndex,
@@ -516,6 +516,7 @@ class AudioService : MediaSessionService() {
                 playMode = playMode,
                 gaplessOffloadEnabled = gaplessOffloadEnabled,
                 offloadEnabled = offloadEnabled,
+                bitPerfectEnabled = bitPerfectEnabled,
                 sleepTimerEndAt = sleepTimerEndAt,
             )
         )
@@ -529,7 +530,6 @@ class AudioService : MediaSessionService() {
         output?.release()
         mediaSession = null
         output = null
-        PlayerStateRepository.onCatalogUpdated = null
         sleepTimerJob?.cancel()
         preloadScope.cancel()
         super.onDestroy()

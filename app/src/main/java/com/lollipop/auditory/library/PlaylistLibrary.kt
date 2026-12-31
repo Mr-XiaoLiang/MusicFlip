@@ -2,7 +2,9 @@ package com.lollipop.auditory.library
 
 import android.content.Context
 import com.lollipop.auditory.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** 将持久化歌单接入统一曲库契约，供首页分区与队列构建复用。 */
@@ -42,7 +44,7 @@ class PlaylistLibrary(
                     ),
                 )
             }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     override suspend fun queue(request: QueueRequest): PlayQueue {

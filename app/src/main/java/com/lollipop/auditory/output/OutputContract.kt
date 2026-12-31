@@ -93,6 +93,9 @@ interface AudioOutput {
 
     fun setOffloadPreferences(enabled: Boolean, gaplessRequired: Boolean)
 
+    /** 是否启用系统偏好混音属性；不支持的系统版本或设备上保持标准输出。 */
+    fun setBitPerfectEnabled(enabled: Boolean) = Unit
+
     /** 增量调整队列顺序，不重建播放器队列、不打断当前播放。 */
     fun moveItem(from: Int, to: Int)
 

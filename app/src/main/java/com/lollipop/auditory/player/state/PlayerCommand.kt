@@ -30,6 +30,7 @@ sealed interface PlayerCommand {
     data object ClearQueue : PlayerCommand
     data class SetGaplessOffloadEnabled(val enabled: Boolean) : PlayerCommand
     data class SetOffloadEnabled(val enabled: Boolean) : PlayerCommand
+    data class SetBitPerfectEnabled(val enabled: Boolean) : PlayerCommand
     /** endAtMs 为 0 表示取消睡眠定时。 */
     data class SetSleepTimer(val endAtMs: Long) : PlayerCommand
 }

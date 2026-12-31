@@ -55,6 +55,10 @@ class StandardAudioOutput(
     private val stateFlow = MutableStateFlow(AudioOutputState())
     private val listeners = mutableListOf<AudioOutputListener>()
 
+    private val bitPerfectController = SystemBitPerfectController(appContext)
+    @Volatile
+    private var bitPerfectEnabled = false
+
     private val eventObserver = AudioEventObserver(::requestPosition).apply {
         updateInterval = 500L
         add(object : AudioListener {
@@ -69,6 +73,7 @@ class StandardAudioOutput(
         exoPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 refreshArtwork(exoPlayer.currentMediaItemIndex)
+                applyBitPerfectForCurrentTrack()
                 notifyState()
             }
 
@@ -110,6 +115,7 @@ class StandardAudioOutput(
         exoPlayer.playWhenReady = playWhenReady
         notifyState()
         refreshArtwork(exoPlayer.currentMediaItemIndex)
+        applyBitPerfectForCurrentTrack()
     }
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
@@ -125,6 +131,7 @@ class StandardAudioOutput(
     override fun selectIndex(index: Int, positionMs: Long) {
         if (index in 0 until exoPlayer.mediaItemCount) {
             exoPlayer.seekTo(index, positionMs)
+            applyBitPerfectForCurrentTrack()
             notifyState()
         }
     }
@@ -169,6 +176,28 @@ class StandardAudioOutput(
         applyOffloadPreferences(enabled, gaplessRequired)
     }
 
+    override fun setBitPerfectEnabled(enabled: Boolean) {
+        bitPerfectEnabled = enabled
+        applyBitPerfectForCurrentTrack()
+    }
+
+    private fun applyBitPerfectForCurrentTrack() {
+        if (exoPlayer.isReleased) return
+        val track = exoPlayer.currentMediaItem?.let { audioServiceLevelTrack(it) }
+        val applied = if (bitPerfectEnabled) {
+            bitPerfectController.applyForTrack(track?.sampleRate ?: 0)
+        } else {
+            bitPerfectController.clear()
+            false
+        }
+        val current = statusFlow.value
+        val next = current.copy(
+            bitPerfectActive = applied,
+            actualSampleRate = if (applied) track?.sampleRate ?: 0 else 0,
+        )
+        if (next != current) statusFlow.value = next
+    }
+
     override fun refreshArtwork(index: Int) {
         if (index !in 0 until exoPlayer.mediaItemCount) return
         val item = exoPlayer.getMediaItemAt(index)
@@ -202,6 +231,7 @@ class StandardAudioOutput(
 
     override fun release() {
         listeners.clear()
+        bitPerfectController.clear()
         scope.cancel()
         exoPlayer.release()
         playbackThread.quitSafely()
@@ -238,7 +268,7 @@ class StandardAudioOutput(
     }
 
     private fun audioServiceLevelTrack(item: MediaItem) =
-        com.lollipop.auditory.player.state.PlayerStateRepository.catalog.value[item.mediaId]
+        com.lollipop.auditory.di.AppContainer.get().playbackState.catalog.value[item.mediaId]
 
     private fun notifyState() {
         val next = AudioOutputState(

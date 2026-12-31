@@ -86,6 +86,8 @@ class AudioInfo(
      */
     val mimeType: String = "",
     val genre: String = "",
+    /** 根据所属目录识别的录音标记，用于曲库过滤。 */
+    val isRecording: Boolean = false,
 ) {
 
     val titleHash by lazy {

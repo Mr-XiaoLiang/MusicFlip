@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FavoriteEntity::class,
     ],
     version = 2,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
 
@@ -46,6 +46,10 @@ abstract class MusicDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_playedAt` ON `play_history` (`playedAt`)")
             }
         }
+
+        /** 所有迁移按版本顺序集中登记；数据库构建不再启用破坏性回退。 */
+        @JvmField
+        val MIGRATIONS = arrayOf<Migration>(MIGRATION_1_2)
     }
 
 }

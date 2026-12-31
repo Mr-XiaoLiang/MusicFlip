@@ -92,7 +92,11 @@ object AudioManager {
                         bitDepth = audioCursor.getBitDepth(),
                         bitrate = audioCursor.getBitrate(),
                         mimeType = audioCursor.getMimeType(),
-                        genre = audioCursor.getGenre()
+                        genre = audioCursor.getGenre(),
+                        isRecording = AudioFiltering.isRecordingFolder(
+                            folderName = audioCursor.getFolderName(),
+                            path = audioCursor.getPath(),
+                        ),
                     )
                 )
             }

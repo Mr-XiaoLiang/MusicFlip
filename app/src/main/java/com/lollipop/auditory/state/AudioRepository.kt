@@ -2,71 +2,28 @@ package com.lollipop.auditory.state
 
 import android.content.Context
 import com.lollipop.auditory.data.AudioInfo
-import com.lollipop.auditory.data.AudioManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withContext
+import com.lollipop.auditory.data.LibraryFilters
+import com.lollipop.auditory.library.LocalLibraryKernel
+import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * 本地曲库对外兼容门面；真实扫描、过滤与共享投影由 [LocalLibraryKernel] 统一持有。
+ * 新增代码应直接面向 LocalLibraryKernel 或首页分区组件，不在此扩展职责。
+ */
 object AudioRepository {
 
-    private val audioListFlow by lazy {
-        MutableStateFlow<List<AudioInfo>>(emptyList())
-    }
+    val audioList: StateFlow<List<AudioInfo>> get() = LocalLibraryKernel.songs
 
-    private val stateFlow by lazy {
-        MutableStateFlow<State>(State.IDLE)
-    }
+    val state: StateFlow<LibraryLoadState> get() = LocalLibraryKernel.state
 
-    val audioList by lazy {
-        audioListFlow.asStateFlow()
-    }
-
-    val state by lazy {
-        stateFlow.asStateFlow()
-    }
+    fun setFilters(next: LibraryFilters) = LocalLibraryKernel.setFilters(next)
 
     suspend fun refreshAudioList(context: Context) {
-        if (state.value == State.LOADING) {
-            return
-        }
-        stateFlow.update {
-            State.LOADING
-        }
-        withContext(Dispatchers.IO) {
-            var index = 0
-            while (true) {
-                val pageSize = 200
-                val offset = pageSize * index
-                val pageList = AudioManager.loadSync(
-                    context = context,
-                    limit = pageSize,
-                    offset = offset
-                )
-                if (pageList.isEmpty()) {
-                    break
-                }
-                audioListFlow.update {
-                    if (index == 0) {
-                        pageList
-                    } else {
-                        it + pageList
-                    }
-                }
-                index++
-                // 可以在每一页之间稍微 yield 一下，让出 CPU 给 UI 线程处理渲染
-                kotlinx.coroutines.yield()
-            }
-            stateFlow.update {
-                State.IDLE
-            }
-        }
+        LocalLibraryKernel.loadNow(context)
     }
 
-    enum class State {
-        LOADING,
-        IDLE,
-    }
+    fun requestRefresh(context: Context) = LocalLibraryKernel.requestRefresh(context, debounced = true)
+
+    fun clearError() = Unit
 
 }

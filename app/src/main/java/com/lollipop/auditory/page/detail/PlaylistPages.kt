@@ -1,5 +1,6 @@
 package com.lollipop.auditory.page.detail
 
+import com.lollipop.auditory.player.state.currentTrackIdState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,252 +83,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @Composable
-private fun pagePadding(innerPadding: PaddingValues, gutter: androidx.compose.ui.unit.Dp): PaddingValues {
-    val layoutDirection = LocalLayoutDirection.current
-    return PaddingValues(
-        start = gutter + innerPadding.calculateStartPadding(layoutDirection),
-        end = gutter + innerPadding.calculateEndPadding(layoutDirection),
-        top = innerPadding.calculateTopPadding() + 24.dp,
-        bottom = innerPadding.calculateBottomPadding() + 32.dp,
-    )
-}
-
-@Composable
-private fun DialogActionButton(text: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Text(
-            text = text,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}
-
-@Composable
-private fun PlaylistCollectionCard(
-    playlist: Playlist,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val coverTrack = remember(playlist.tracks) {
-        playlist.tracks.firstOrNull { it.artworkKey != null }
-    }
-    val cover by if (coverTrack != null) {
-        CoverRepository.cover(context, coverTrack).collectAsStateWithLifecycle(initialValue = null)
-    } else {
-        remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    }
-    var menuExpanded by remember { mutableStateOf(false) }
-    val controller = LocalPlayerController.current
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val colors = MonetColor.generateMonetColors(null, playlist.id.hashCode(), isDark)
-    val bgColor = colors.primaryColor
-    val contentColor = if (cover != null) {
-        if (isDark) Color(0xFFD2CEC6) else Color(0xFFF6F3EC)
-    } else {
-        bgColor.getOnColor()
-    }
-    Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .background(bgColor)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = { menuExpanded = true },
-            ),
-    ) {
-        cover?.let { bitmap ->
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (isDark) 0.16f else 0.12f)),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.52f),
-                            0.46f to Color.Transparent,
-                            0.62f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.58f),
-                        ),
-                    ),
-            )
-        }
-        Text(
-            text = playlist.name,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(12.dp),
-            fontFamily = NotoVariableFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            lineHeight = 23.sp,
-            letterSpacing = (-0.03).sp,
-            color = contentColor,
-            textAlign = TextAlign.End,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = pluralStringResource(R.plurals.track_count, playlist.size, playlist.size),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(12.dp),
-            fontSize = 12.sp,
-            color = contentColor,
-        )
-        androidx.compose.material3.DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
-            CollectionActionMenuItems(
-                tracks = playlist.tracks,
-                controller = controller,
-                onDismiss = { menuExpanded = false },
-            )
-        }
-    }
-}
-
-@Composable
-private fun AddPlaylistCollectionCard(
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val colors = MonetColor.generateMonetColors(null, "__add_playlist__".hashCode(), isDark)
-    val bgColor = colors.primaryColor
-    val contentColor = bgColor.getOnColor()
-    Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .background(bgColor)
-            .combinedClickable(onClick = onClick),
-    ) {
-        AddPlusIcon(
-            color = contentColor,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(14.dp),
-            iconSize = 30.dp,
-        )
-        Text(
-            text = stringResource(R.string.playlist_create),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(12.dp),
-            fontSize = 12.sp,
-            color = contentColor,
-        )
-    }
-}
-
-@Composable
-fun PlaylistsDetail(innerPadding: PaddingValues, navController: NavController) {
-    val repository = AppContainer.get().playlistRepository
-    val playlists by repository.observeAll().collectAsStateWithLifecycle(emptyList())
-    var showCreate by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = magazineGutter(maxWidth) + innerPadding.calculateStartPadding(LocalLayoutDirection.current),
-                    end = magazineGutter(maxWidth) + innerPadding.calculateEndPadding(LocalLayoutDirection.current),
-                ),
-            contentPadding = pagePadding(innerPadding, 0.dp),
-        ) {
-            item {
-                MagazineMasthead(
-                    title = stringResource(R.string.playlists_title),
-                    subtitle = pluralStringResource(R.plurals.playlist_count, playlists.size, playlists.size),
-                    onBack = { navController.popBackStack() },
-                    onAction = { showCreate = true },
-                    actionLabel = stringResource(R.string.action_new),
-                )
-            }
-            if (playlists.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.playlists_empty),
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                }
-            }
-            val columns = metroSongColumns(maxWidth)
-            val cards: List<Playlist?> = playlists + listOf(null)
-            val rows = cards.chunked(columns)
-            items(rows, key = { row -> row.first()?.id ?: "__add_playlist__" }) { row ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    row.forEach { playlist ->
-                        if (playlist != null) {
-                            PlaylistCollectionCard(
-                                playlist = playlist,
-                                modifier = Modifier.weight(1f),
-                                onClick = { navController.navigate(AppRoute.playlist(playlist.id)) },
-                            )
-                        } else {
-                            AddPlaylistCollectionCard(
-                                modifier = Modifier.weight(1f),
-                                onClick = { showCreate = true },
-                            )
-                        }
-                    }
-                    repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-
-    if (showCreate) {
-        AlertDialog(
-            onDismissRequest = { showCreate = false },
-            title = { Text(stringResource(R.string.playlist_create), color = MaterialTheme.colorScheme.onSurface) },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text(stringResource(R.string.playlist_name_label), color = MaterialTheme.colorScheme.onSurface) },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                DialogActionButton(stringResource(R.string.action_create)) {
-                    val name = newName.trim()
-                    if (name.isNotEmpty()) {
-                        AppContainer.appScope.launch {
-                            val created = repository.create(name)
-                            showCreate = false
-                            newName = ""
-                            navController.navigate(AppRoute.playlist(created.id))
-                        }
-                    }
-                }
-            },
-            dismissButton = { DialogActionButton(stringResource(R.string.action_cancel)) { showCreate = false } },
-        )
-    }
-}
-
-@Composable
 fun PlaylistDetail(
     innerPadding: PaddingValues,
     navController: NavController,
@@ -338,7 +93,7 @@ fun PlaylistDetail(
     val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
     val videos by VideoRepository.videos.collectAsStateWithLifecycle()
     val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
+    val currentTrackId by controller.currentTrackIdState()
     val policy by AppContainer.get().settings.trackClickPolicy
         .collectAsStateWithLifecycle(TrackClickPolicy.REPLACE)
     val hasActiveQueue by remember(controller) {
@@ -489,7 +244,7 @@ fun PlaylistDetail(
                         chunk.forEach { track ->
                             MetroSongTile(
                                 track = track,
-                                isCurrent = track.id == playerState.currentTrack?.id,
+                                isCurrent = track.id == currentTrackId,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     val queue = playlist?.asQueue(queueSubtitle)
@@ -500,7 +255,7 @@ fun PlaylistDetail(
                                             index = index,
                                             controller = controller,
                                             policy = policy,
-                                            currentTrackId = playerState.currentTrack?.id,
+                                            currentTrackId = currentTrackId,
                                             hasActiveQueue = hasActiveQueue,
                                         )
                                     }

@@ -207,4 +207,33 @@
     <string name="settings_about_summary">Version and app information</string>
     <string name="about_title">About</string>
     <string name="about_description">MusicFlip is a local music player built around magazine-style typography and gesture-driven interaction.</string>
+
+    <!-- Permissions and library state -->
+    <string name="permission_page_title">Permissions</string>
+    <string name="permission_optional_summary">Audio access is required to browse and play local music; video and notification access can be granted as needed, and related features stay disabled without them.</string>
+    <string name="permission_status_granted">Granted</string>
+    <string name="permission_status_not_granted">Not granted; tap to request</string>
+    <string name="settings_section_permission">Permissions</string>
+    <string name="settings_permission_title">Permissions</string>
+    <string name="settings_permission_summary">Review permission status, request access as needed, or open system settings.</string>
+    <string name="library_scan_failed_title">Library scan failed</string>
+    <string name="library_scan_failed_summary">An error occurred while reading local media. You can retry the scan; already loaded content is unaffected.</string>
+    <string name="action_retry">Retry</string>
+
+    <!-- Library filters and output -->
+    <string name="settings_section_library">Library</string>
+    <string name="settings_filter_recordings_title">Filter recordings</string>
+    <string name="settings_filter_recordings_summary">Hide audio files located in recording directories from the library.</string>
+    <string name="settings_filter_short_audio_title">Filter audio under 30 seconds</string>
+    <string name="settings_filter_short_audio_summary">Hide audio shorter than 30 seconds from the library.</string>
+    <string name="settings_bit_perfect_title">System bit-perfect output</string>
+    <string name="settings_bit_perfect_summary">When the system supports USB bit-perfect output, apply preferred mixer attributes for the current track sample rate; unsupported devices keep standard output.</string>
+    <string name="settings_lyrics_folder_title">Lyrics folder</string>
+    <string name="settings_lyrics_folder_summary">Authorize a folder containing .lrc lyrics files through the system file picker to read sidecar lyrics.</string>
+    <string name="lyrics_folder_none">Not selected</string>
+    <string name="lyrics_folder_selected">Folder authorized</string>
+    <string name="action_choose">Choose</string>
+    <string name="action_clear_selection">Clear selection</string>
+    <string name="settings_lyrics_folder_failed">Unable to persist access to the selected folder.</string>
 </resources>
+

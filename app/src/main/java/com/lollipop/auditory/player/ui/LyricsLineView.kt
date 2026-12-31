@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lollipop.auditory.data.LyricLine
 import com.lollipop.auditory.data.LyricsParser
 import com.lollipop.auditory.data.LyricsRepository
+import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.player.state.PlayerController
 import com.lollipop.auditory.ui.NotoVariableFontFamily
@@ -33,9 +34,11 @@ fun LyricsLineView(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val treeUri by AppContainer.get().settings.lyricsTreeUri
+        .collectAsStateWithLifecycle(initialValue = "")
     var lines by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
-    LaunchedEffect(track.id, track.artworkKey) {
-        lines = LyricsRepository.load(context, track)
+    LaunchedEffect(track.id, track.artworkKey, treeUri) {
+        lines = LyricsRepository.load(context, track, treeUri)
     }
     val positionMs by remember(controller) {
         controller.state.map { it.positionMs }

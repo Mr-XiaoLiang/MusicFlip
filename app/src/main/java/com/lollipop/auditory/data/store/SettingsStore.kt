@@ -14,24 +14,44 @@ import com.lollipop.auditory.data.SortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.musicFlipSettings: DataStore<Preferences> by preferencesDataStore(name = "musicflip_settings")
+
+/** 持久化的播放队列与进度快照，供服务启动时恢复完整队列。 */
+data class PlaybackSnapshot(
+    val queueId: String,
+    val title: String,
+    val subtitle: String,
+    val encodedTracks: String,
+    val index: Int,
+    val trackId: String,
+    val positionMs: Long,
+    val playMode: String,
+)
+
+/** 播放服务启动所需的偏好快照，避免服务直接读取底层键值。 */
+data class BootPreferences(
+    val offloadEnabled: Boolean,
+    val gaplessOffloadEnabled: Boolean,
+    val bitPerfectEnabled: Boolean,
+    val sleepTimerEndAt: Long,
+    val playback: PlaybackSnapshot?,
+)
 
 /** 应用偏好持久化；与曲库/歌单数据库解耦，承担开关、策略与会话恢复位置。 */
 class SettingsStore(context: Context) {
 
     private val dataStore = context.applicationContext.musicFlipSettings
 
-    val preferences: Flow<Preferences> = dataStore.data.catch { emit(emptyPreferences()) }
+    private val preferences: Flow<Preferences> = dataStore.data.catch { emit(emptyPreferences()) }
 
-    fun <T> flow(key: Preferences.Key<T>, default: T): Flow<T> {
+    private fun <T> flow(key: Preferences.Key<T>, default: T): Flow<T> {
         return preferences.map { it[key] ?: default }.distinctUntilChanged()
     }
 
-    suspend fun <T> put(key: Preferences.Key<T>, value: T) {
+    private suspend fun <T> put(key: Preferences.Key<T>, value: T) {
         dataStore.edit { it[key] = value }
     }
 
@@ -42,13 +62,113 @@ class SettingsStore(context: Context) {
 
     val gaplessOffloadEnabled: Flow<Boolean> = flow(Keys.GAPLESS_OFFLOAD_ENABLED, Defaults.GAPLESS_OFFLOAD_ENABLED)
 
+    val bitPerfectEnabled: Flow<Boolean> = flow(Keys.BIT_PERFECT_ENABLED, Defaults.BIT_PERFECT_ENABLED)
+
     val maskEnabled: Flow<Boolean> = flow(Keys.MASK_ENABLED, Defaults.MASK_ENABLED)
 
-    /** 首页隐藏分区；首页渲染与首页管理页共享同一偏好。 */
+    /** 是否从曲库隐藏录音目录中的音频。 */
+    val filterRecordings: Flow<Boolean> = flow(Keys.FILTER_RECORDINGS, Defaults.FILTER_RECORDINGS)
+
+    /** 是否从曲库隐藏时长不足 30 秒的音频。 */
+    val filterShortAudio: Flow<Boolean> = flow(Keys.FILTER_SHORT_AUDIO, Defaults.FILTER_SHORT_AUDIO)
+
     val sleepTimerEndAt: Flow<Long> = flow(Keys.SLEEP_TIMER_END_AT, Defaults.SLEEP_TIMER_END_AT)
+
+    val homeHiddenSections: Flow<Set<HomeSectionId>> = flow(
+        Keys.HOME_HIDDEN_SECTIONS,
+        Defaults.HOME_HIDDEN_SECTIONS,
+    ).map { HomeSectionVisibility.decode(it) }
+
+    /** 首页分区顺序；歌曲固定末位，隐藏分区也保留位置。 */
+    val homeSectionOrder: Flow<List<HomeSectionId>> = flow(
+        Keys.HOME_SECTION_ORDER,
+        Defaults.HOME_SECTION_ORDER,
+    ).map { HomeSectionOrder.decode(it) }
+
+    val language: Flow<AppLanguage> = flow(Keys.APP_LANGUAGE, Defaults.APP_LANGUAGE)
+        .map { AppLanguage.fromRaw(it) }
+
+    /** 通过系统文件选择器授权的歌词目录树 URI。 */
+    val lyricsTreeUri: Flow<String> = flow(Keys.LYRICS_TREE_URI, Defaults.LYRICS_TREE_URI)
+
+    val songSortOrder: Flow<SortOrder.Songs> = flow(Keys.SONG_SORT_ORDER, Defaults.SONG_SORT_ORDER)
+        .map { runCatching { SortOrder.Songs.valueOf(it) }.getOrDefault(SortOrder.Songs.BY_TITLE_ASC) }
+
+    val albumSortOrder: Flow<SortOrder.Albums> = flow(Keys.ALBUM_SORT_ORDER, Defaults.ALBUM_SORT_ORDER)
+        .map { runCatching { SortOrder.Albums.valueOf(it) }.getOrDefault(SortOrder.Albums.BY_TITLE_ASC) }
+
+    val artistSortOrder: Flow<SortOrder.Artists> = flow(Keys.ARTIST_SORT_ORDER, Defaults.ARTIST_SORT_ORDER)
+        .map { runCatching { SortOrder.Artists.valueOf(it) }.getOrDefault(SortOrder.Artists.BY_TITLE_ASC) }
+
+    suspend fun setTrackClickPolicy(policy: TrackClickPolicy) {
+        put(Keys.TRACK_CLICK_POLICY, policy.name)
+    }
+
+    suspend fun setOffloadEnabled(enabled: Boolean) {
+        put(Keys.OFFLOAD_ENABLED, enabled)
+    }
+
+    suspend fun setGaplessOffloadEnabled(enabled: Boolean) {
+        put(Keys.GAPLESS_OFFLOAD_ENABLED, enabled)
+    }
+
+    suspend fun setBitPerfectEnabled(enabled: Boolean) {
+        put(Keys.BIT_PERFECT_ENABLED, enabled)
+    }
+
+    suspend fun setMaskEnabled(enabled: Boolean) {
+        put(Keys.MASK_ENABLED, enabled)
+    }
+
+    suspend fun setFilterRecordings(enabled: Boolean) {
+        put(Keys.FILTER_RECORDINGS, enabled)
+    }
+
+    suspend fun setFilterShortAudio(enabled: Boolean) {
+        put(Keys.FILTER_SHORT_AUDIO, enabled)
+    }
 
     suspend fun setSleepTimerEndAt(endAt: Long) {
         put(Keys.SLEEP_TIMER_END_AT, endAt)
+    }
+
+    suspend fun setHomeSectionVisible(section: HomeSectionId, visible: Boolean) {
+        dataStore.edit { preferences ->
+            val current = HomeSectionVisibility.decode(
+                preferences[Keys.HOME_HIDDEN_SECTIONS] ?: Defaults.HOME_HIDDEN_SECTIONS,
+            )
+            val next = HomeSectionVisibility.setVisible(current, section, visible)
+            preferences[Keys.HOME_HIDDEN_SECTIONS] = HomeSectionVisibility.encode(next)
+        }
+    }
+
+    suspend fun saveHomeSectionOrder(order: List<HomeSectionId>) {
+        dataStore.edit { preferences ->
+            val normalized = HomeSectionOrder.encode(order)
+            if (preferences[Keys.HOME_SECTION_ORDER] != normalized) {
+                preferences[Keys.HOME_SECTION_ORDER] = normalized
+            }
+        }
+    }
+
+    suspend fun setSongSortOrder(order: SortOrder.Songs) {
+        put(Keys.SONG_SORT_ORDER, order.name)
+    }
+
+    suspend fun setAlbumSortOrder(order: SortOrder.Albums) {
+        put(Keys.ALBUM_SORT_ORDER, order.name)
+    }
+
+    suspend fun setArtistSortOrder(order: SortOrder.Artists) {
+        put(Keys.ARTIST_SORT_ORDER, order.name)
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        put(Keys.APP_LANGUAGE, language.raw)
+    }
+
+    suspend fun setLyricsTreeUri(uri: String) {
+        put(Keys.LYRICS_TREE_URI, uri)
     }
 
     /** 清空队列后同步清除恢复快照，避免重启后恢复已被清空的队列。 */
@@ -94,68 +214,44 @@ class SettingsStore(context: Context) {
         }
     }
 
-    val homeHiddenSections: Flow<Set<HomeSectionId>> = flow(
-        Keys.HOME_HIDDEN_SECTIONS,
-        Defaults.HOME_HIDDEN_SECTIONS,
-    ).map { HomeSectionVisibility.decode(it) }
-
-    /** 首页分区顺序；歌曲固定末位，隐藏分区也保留位置。 */
-    val homeSectionOrder: Flow<List<HomeSectionId>> = flow(
-        Keys.HOME_SECTION_ORDER,
-        Defaults.HOME_SECTION_ORDER,
-    ).map { HomeSectionOrder.decode(it) }
-
-    suspend fun saveHomeSectionOrder(order: List<HomeSectionId>) {
-        dataStore.edit { preferences ->
-            val normalized = HomeSectionOrder.encode(order)
-            if (preferences[Keys.HOME_SECTION_ORDER] != normalized) {
-                preferences[Keys.HOME_SECTION_ORDER] = normalized
-            }
-        }
-    }
-
-    suspend fun setHomeSectionVisible(section: HomeSectionId, visible: Boolean) {
-        dataStore.edit { preferences ->
-            val current = HomeSectionVisibility.decode(
-                preferences[Keys.HOME_HIDDEN_SECTIONS] ?: Defaults.HOME_HIDDEN_SECTIONS,
+    suspend fun readBootPreferences(): BootPreferences {
+        val prefs = preferences.first()
+        val savedTracks = prefs[Keys.LAST_QUEUE_TRACKS].orEmpty()
+        val savedTrackId = prefs[Keys.LAST_TRACK_ID].orEmpty()
+        val playback = if (savedTracks.isNotBlank() || savedTrackId.isNotBlank()) {
+            PlaybackSnapshot(
+                queueId = prefs[Keys.LAST_QUEUE_ID].orEmpty().ifBlank { "local/all" },
+                title = prefs[Keys.LAST_QUEUE_TITLE].orEmpty(),
+                subtitle = prefs[Keys.LAST_QUEUE_SUBTITLE].orEmpty(),
+                encodedTracks = savedTracks,
+                index = prefs[Keys.LAST_INDEX] ?: Defaults.LAST_INDEX,
+                trackId = savedTrackId,
+                positionMs = prefs[Keys.LAST_POSITION_MS] ?: Defaults.LAST_POSITION_MS,
+                playMode = prefs[Keys.PLAY_MODE] ?: Defaults.PLAY_MODE,
             )
-            val next = HomeSectionVisibility.setVisible(current, section, visible)
-            preferences[Keys.HOME_HIDDEN_SECTIONS] = HomeSectionVisibility.encode(next)
+        } else {
+            null
         }
+        return BootPreferences(
+            offloadEnabled = prefs[Keys.OFFLOAD_ENABLED] ?: Defaults.OFFLOAD_ENABLED,
+            gaplessOffloadEnabled = prefs[Keys.GAPLESS_OFFLOAD_ENABLED] ?: Defaults.GAPLESS_OFFLOAD_ENABLED,
+            bitPerfectEnabled = prefs[Keys.BIT_PERFECT_ENABLED] ?: Defaults.BIT_PERFECT_ENABLED,
+            sleepTimerEndAt = prefs[Keys.SLEEP_TIMER_END_AT] ?: Defaults.SLEEP_TIMER_END_AT,
+            playback = playback,
+        )
     }
 
-    val songSortOrder: Flow<SortOrder.Songs> = flow(Keys.SONG_SORT_ORDER, Defaults.SONG_SORT_ORDER)
-        .map { runCatching { SortOrder.Songs.valueOf(it) }.getOrDefault(SortOrder.Songs.BY_TITLE_ASC) }
-
-    val albumSortOrder: Flow<SortOrder.Albums> = flow(Keys.ALBUM_SORT_ORDER, Defaults.ALBUM_SORT_ORDER)
-        .map { runCatching { SortOrder.Albums.valueOf(it) }.getOrDefault(SortOrder.Albums.BY_TITLE_ASC) }
-
-    val artistSortOrder: Flow<SortOrder.Artists> = flow(Keys.ARTIST_SORT_ORDER, Defaults.ARTIST_SORT_ORDER)
-        .map { runCatching { SortOrder.Artists.valueOf(it) }.getOrDefault(SortOrder.Artists.BY_TITLE_ASC) }
-
-    suspend fun setSongSortOrder(order: SortOrder.Songs) {
-        put(Keys.SONG_SORT_ORDER, order.name)
-    }
-
-    suspend fun setAlbumSortOrder(order: SortOrder.Albums) {
-        put(Keys.ALBUM_SORT_ORDER, order.name)
-    }
-
-    suspend fun setArtistSortOrder(order: SortOrder.Artists) {
-        put(Keys.ARTIST_SORT_ORDER, order.name)
-    }
-
-    suspend fun setTrackClickPolicy(policy: TrackClickPolicy) {
-        put(Keys.TRACK_CLICK_POLICY, policy.name)
-    }
-
-    object Keys {
+    private object Keys {
         val TRACK_CLICK_POLICY = stringPreferencesKey("track_click_policy")
         val OFFLOAD_ENABLED = booleanPreferencesKey("offload_enabled")
         val GAPLESS_OFFLOAD_ENABLED = booleanPreferencesKey("gapless_offload_enabled")
+        val BIT_PERFECT_ENABLED = booleanPreferencesKey("bit_perfect_enabled")
         val MASK_ENABLED = booleanPreferencesKey("mask_enabled")
+        val FILTER_RECORDINGS = booleanPreferencesKey("filter_recordings")
+        val FILTER_SHORT_AUDIO = booleanPreferencesKey("filter_short_audio")
         val PLAY_MODE = stringPreferencesKey("play_mode")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val LYRICS_TREE_URI = stringPreferencesKey("lyrics_tree_uri")
         val SONG_SORT_ORDER = stringPreferencesKey("song_sort_order")
         val ALBUM_SORT_ORDER = stringPreferencesKey("album_sort_order")
         val ARTIST_SORT_ORDER = stringPreferencesKey("artist_sort_order")
@@ -175,9 +271,13 @@ class SettingsStore(context: Context) {
         const val TRACK_CLICK_POLICY = "REPLACE"
         const val OFFLOAD_ENABLED = true
         const val GAPLESS_OFFLOAD_ENABLED = true
+        const val BIT_PERFECT_ENABLED = true
         const val MASK_ENABLED = true
+        const val FILTER_RECORDINGS = false
+        const val FILTER_SHORT_AUDIO = false
         const val PLAY_MODE = "SEQUENTIAL"
         const val APP_LANGUAGE = "SYSTEM"
+        const val LYRICS_TREE_URI = ""
         const val SONG_SORT_ORDER = "BY_TITLE_ASC"
         const val ALBUM_SORT_ORDER = "BY_TITLE_ASC"
         const val ARTIST_SORT_ORDER = "BY_TITLE_ASC"

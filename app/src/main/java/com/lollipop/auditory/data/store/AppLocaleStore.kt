@@ -3,7 +3,6 @@ package com.lollipop.auditory.data.store
 import android.content.Context
 import android.content.res.Configuration
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import java.util.Locale
 
 /** 界面语言选项；SYSTEM 表示跟随系统语言，其余为显式指定语言。 */
@@ -17,15 +16,13 @@ enum class AppLanguage(val raw: String, val languageTag: String?) {
     }
 }
 
-/** 界面语言偏好；持久化到 DataStore，显式选择时覆盖资源配置，跟随系统时保留系统配置。 */
+/** 界面语言偏好；持久化统一经 SettingsStore 完成。 */
 class AppLocaleStore(private val settings: SettingsStore) {
 
-    val language: Flow<AppLanguage> = settings
-        .flow(SettingsStore.Keys.APP_LANGUAGE, SettingsStore.Defaults.APP_LANGUAGE)
-        .map { AppLanguage.fromRaw(it) }
+    val language: Flow<AppLanguage> = settings.language
 
     suspend fun setLanguage(language: AppLanguage) {
-        settings.put(SettingsStore.Keys.APP_LANGUAGE, language.raw)
+        settings.setLanguage(language)
     }
 
 }

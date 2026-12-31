@@ -1,5 +1,6 @@
 package com.lollipop.auditory.page.detail
 
+import com.lollipop.auditory.player.state.currentTrackIdState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +28,7 @@ fun CollectionDetail(
 ) {
     val registry = LocalLibraryRegistry.current
     val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
+    val currentTrackId by controller.currentTrackIdState()
     var queue by remember { mutableStateOf<PlayQueue?>(null) }
     LaunchedEffect(sourceId, collectionType, collectionId, registry) {
         queue = registry.get(sourceId)?.queue(QueueRequest(sourceId, collectionType, collectionId))
@@ -39,7 +40,7 @@ fun CollectionDetail(
         subtitle = resolved?.subtitle.orEmpty(),
         navController = navController,
         queue = resolved ?: PlayQueue("collection/$sourceId/$collectionId", ""),
-        currentTrackId = playerState.currentTrack?.id,
+        currentTrackId = currentTrackId,
         controller = controller,
     )
 }

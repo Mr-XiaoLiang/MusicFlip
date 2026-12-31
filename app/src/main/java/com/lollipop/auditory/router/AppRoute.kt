@@ -9,6 +9,7 @@ object AppRoute {
     const val ARTIST = "artist/{artistId}"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val PERMISSIONS = "permissions"
     const val PLAYLISTS = "playlists"
     const val PLAYLIST = "playlist/{playlistId}"
     const val FAVORITES = "favorites"

@@ -4,9 +4,11 @@ import android.content.Context
 import com.lollipop.auditory.R
 import com.lollipop.auditory.data.AudioInfo
 import com.lollipop.auditory.state.AudioRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 
 /** 智能歌单库：最近添加、播放最多、遗忘的角落、我喜欢、最近播放，复用 MusicLibrary 契约。 */
 class SmartPlaylistLibrary(
@@ -60,7 +62,7 @@ class SmartPlaylistLibrary(
                     groups = groups,
                 ),
             )
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     override suspend fun queue(request: QueueRequest): PlayQueue {

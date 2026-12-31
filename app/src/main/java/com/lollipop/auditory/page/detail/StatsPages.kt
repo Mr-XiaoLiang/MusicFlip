@@ -1,5 +1,6 @@
 package com.lollipop.auditory.page.detail
 
+import com.lollipop.auditory.player.state.currentTrackIdState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,7 +123,7 @@ fun FavoritesDetail(innerPadding: PaddingValues, navController: NavController) {
     val favorites by AppContainer.get().favoriteRepository.observeAll()
         .collectAsStateWithLifecycle(emptyList())
     val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
+    val currentTrackId by controller.currentTrackIdState()
     val title = stringResource(R.string.section_favorites)
     val tracks = favorites.map { it.track }
     val queue = PlayQueue("favorites/all", title, tracks = tracks)
@@ -164,7 +165,7 @@ fun FavoritesDetail(innerPadding: PaddingValues, navController: NavController) {
                     StatsTrackGrid(
                         tracks = tracks,
                         queue = queue,
-                        currentTrackId = playerState.currentTrack?.id,
+                        currentTrackId = currentTrackId,
                         controller = controller,
                     )
                 }
@@ -192,7 +193,7 @@ fun HistoryDetail(innerPadding: PaddingValues, navController: NavController) {
         (recent.map { it.track } + counts.map { it.track }).distinctBy { it.id }
     }
     val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
+    val currentTrackId by controller.currentTrackIdState()
     var showClearConfirm by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf(HistorySortMode.TIME) }
     val title = stringResource(R.string.section_history)
@@ -275,7 +276,7 @@ fun HistoryDetail(innerPadding: PaddingValues, navController: NavController) {
                     StatsTrackGrid(
                         tracks = displayTracks,
                         queue = historyQueue,
-                        currentTrackId = playerState.currentTrack?.id,
+                        currentTrackId = currentTrackId,
                         controller = controller,
                         badgeForTrack = { track ->
                             countByTrack[track.id]?.let { count ->

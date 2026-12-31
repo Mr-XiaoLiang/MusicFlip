@@ -97,10 +97,15 @@ base {
     archivesName.set(builder.toString())
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.extractor)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.palette.ktx)
     implementation(libs.material)

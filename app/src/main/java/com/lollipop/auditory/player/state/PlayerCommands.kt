@@ -12,6 +12,7 @@ object PlayerCommands {
     val REMOVE_QUEUE_ITEM = SessionCommand("musicflip_remove_queue_item", Bundle.EMPTY)
     val SET_GAPLESS_OFFLOAD = SessionCommand("musicflip_set_gapless_offload", Bundle.EMPTY)
     val SET_OFFLOAD = SessionCommand("musicflip_set_offload", Bundle.EMPTY)
+    val SET_BIT_PERFECT = SessionCommand("musicflip_set_bit_perfect", Bundle.EMPTY)
     val ENQUEUE_TRACKS = SessionCommand("musicflip_enqueue_tracks", Bundle.EMPTY)
     val CLEAR_QUEUE = SessionCommand("musicflip_clear_queue", Bundle.EMPTY)
     val SET_SLEEP_TIMER = SessionCommand("musicflip_set_sleep_timer", Bundle.EMPTY)
@@ -38,6 +39,7 @@ object PlayerCommands {
         REMOVE_QUEUE_ITEM,
         SET_GAPLESS_OFFLOAD,
         SET_OFFLOAD,
+        SET_BIT_PERFECT,
         ENQUEUE_TRACKS,
         CLEAR_QUEUE,
         SET_SLEEP_TIMER,

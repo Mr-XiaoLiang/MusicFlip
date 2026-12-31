@@ -12,6 +12,7 @@ data class PlayerState(
     val playMode: PlayMode = PlayMode.SEQUENTIAL,
     val gaplessOffloadEnabled: Boolean = true,
     val offloadEnabled: Boolean = true,
+    val bitPerfectEnabled: Boolean = true,
     val sleepTimerEndAt: Long = 0L,
 ) {
     val currentTrack: Track?

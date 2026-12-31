@@ -1,5 +1,6 @@
 package com.lollipop.auditory.player.ui
 
+import com.lollipop.auditory.player.state.progressState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -68,7 +69,6 @@ import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.player.state.PlayerController
 import com.lollipop.auditory.player.state.PlayerState
-import com.lollipop.auditory.player.state.PlayerStateRepository
 import com.lollipop.auditory.state.UIStateRepository
 import com.lollipop.auditory.ui.MonetColor
 import com.lollipop.auditory.ui.MonetColor.getOnColor
@@ -95,13 +95,13 @@ fun MagazineSongPage(
     val bitmap by coverFlow.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(bitmap, track.id) {
         val current = bitmap
-        if (PlayerStateRepository.state.value.currentTrack?.id != track.id) return@LaunchedEffect
+        if (controller.state.value.currentTrack?.id != track.id) return@LaunchedEffect
         if (current == null) {
             UIStateRepository.onTrackPaletteChanged(track.colorHash, null)
             return@LaunchedEffect
         }
         val generated = withContext(Dispatchers.Default) { Palette.from(current).generate() }
-        if (PlayerStateRepository.state.value.currentTrack?.id == track.id) {
+        if (controller.state.value.currentTrack?.id == track.id) {
             UIStateRepository.onTrackPaletteChanged(track.colorHash, generated)
         }
     }
@@ -220,13 +220,13 @@ fun MagazineSongPage(
 
         @Composable
         fun ProgressRow() {
-            val playerState by controller.state.collectAsStateWithLifecycle()
+            val progress by controller.progressState()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = formatTrackTime(playerState.positionMs),
+                    text = formatTrackTime(progress.first),
                     fontSize = 12.sp,
                     fontFamily = NotoVariableFontFamily,
                     fontWeight = FontWeight.Medium,
@@ -234,14 +234,14 @@ fun MagazineSongPage(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 SegmentedProgress(
-                    positionMs = playerState.positionMs,
-                    durationMs = playerState.durationMs,
+                    positionMs = progress.first,
+                    durationMs = progress.second,
                     controller = controller,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = formatTrackTime(playerState.durationMs),
+                    text = formatTrackTime(progress.second),
                     fontSize = 12.sp,
                     fontFamily = NotoVariableFontFamily,
                     fontWeight = FontWeight.Medium,

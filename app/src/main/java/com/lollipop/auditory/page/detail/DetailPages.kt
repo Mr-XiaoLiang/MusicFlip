@@ -1,5 +1,12 @@
 package com.lollipop.auditory.page.detail
 
+import com.lollipop.auditory.player.state.gaplessEnabledState
+import com.lollipop.auditory.player.state.offloadEnabledState
+import com.lollipop.auditory.player.state.currentTrackSampleRateState
+import com.lollipop.auditory.player.state.currentTrackIdState
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -25,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.lollipop.auditory.R
 import com.lollipop.auditory.data.store.AppLanguage
+import com.lollipop.auditory.data.LyricsRepository
 import com.lollipop.auditory.data.SortOrder
 import com.lollipop.auditory.data.store.HomeSectionId
 import com.lollipop.auditory.data.store.SettingsStore
@@ -161,7 +170,10 @@ fun SongsDetail(innerPadding: PaddingValues, navController: NavController) {
     val songSortOrder by AppContainer.get().settings.songSortOrder
         .collectAsStateWithLifecycle(SortOrder.Songs.BY_TITLE_ASC)
     val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
+    val currentTrackId by controller.currentTrackIdState()
+    val currentTrackSampleRate by controller.currentTrackSampleRateState()
+    val offloadEnabled by controller.offloadEnabledState()
+    val gaplessOffloadEnabled by controller.gaplessEnabledState()
     val title = stringResource(R.string.detail_songs_title)
     val subtitle = pluralStringResource(R.plurals.songs_tap_to_play, songs.size, songs.size)
     val queue = PlayQueue("local/all", title, tracks = songs.map { it.asTrack() })
@@ -171,7 +183,7 @@ fun SongsDetail(innerPadding: PaddingValues, navController: NavController) {
         subtitle = subtitle,
         navController = navController,
         queue = queue,
-        currentTrackId = playerState.currentTrack?.id,
+        currentTrackId = currentTrackId,
         controller = controller,
         extraHeaderAction = {
             SortMenuButton(
@@ -189,7 +201,10 @@ fun SongsDetail(innerPadding: PaddingValues, navController: NavController) {
 fun AlbumDetail(innerPadding: PaddingValues, navController: NavController, albumId: Long) {
     val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
     val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
+    val currentTrackId by controller.currentTrackIdState()
+    val currentTrackSampleRate by controller.currentTrackSampleRateState()
+    val offloadEnabled by controller.offloadEnabledState()
+    val gaplessOffloadEnabled by controller.gaplessEnabledState()
     val filtered = songs.filter { it.albumId == albumId }
     val unknownAlbum = stringResource(R.string.unknown_album)
     val title = filtered.firstOrNull()?.album.ifNullOrBlank { unknownAlbum }
@@ -202,7 +217,7 @@ fun AlbumDetail(innerPadding: PaddingValues, navController: NavController, album
         subtitle = listOf(artist, countText).filter { it.isNotBlank() }.joinToString(" · "),
         navController = navController,
         queue = queue,
-        currentTrackId = playerState.currentTrack?.id,
+        currentTrackId = currentTrackId,
         controller = controller,
     )
 }
@@ -211,7 +226,10 @@ fun AlbumDetail(innerPadding: PaddingValues, navController: NavController, album
 fun ArtistsDetail(innerPadding: PaddingValues, navController: NavController, artistId: Long) {
     val songs by AudioRepository.audioList.collectAsStateWithLifecycle()
     val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
+    val currentTrackId by controller.currentTrackIdState()
+    val currentTrackSampleRate by controller.currentTrackSampleRateState()
+    val offloadEnabled by controller.offloadEnabledState()
+    val gaplessOffloadEnabled by controller.gaplessEnabledState()
     val filtered = songs.filter { it.artistId == artistId }
     val unknownArtist = stringResource(R.string.unknown_artist)
     val title = filtered.firstOrNull()?.artist.ifNullOrBlank { unknownArtist }
@@ -222,292 +240,9 @@ fun ArtistsDetail(innerPadding: PaddingValues, navController: NavController, art
         subtitle = pluralStringResource(R.plurals.track_count, filtered.size, filtered.size),
         navController = navController,
         queue = queue,
-        currentTrackId = playerState.currentTrack?.id,
+        currentTrackId = currentTrackId,
         controller = controller,
     )
-}
-
-@Composable
-private fun SettingsSectionHeader(title: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 24.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(6.dp)
-                .height(6.dp)
-                .background(MaterialTheme.colorScheme.onSurface),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = title,
-            fontFamily = NotoVariableFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            letterSpacing = 1.5.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
-private fun audioOutputSummary(info: AudioOutputInfo): String {
-    val parts = mutableListOf<String>()
-    parts.add(info.deviceName ?: stringResource(R.string.output_device_default))
-    if (info.supportedSampleRates.isNotEmpty()) {
-        val rates = info.supportedSampleRates.sorted().joinToString("/") { "${it / 1000}k" }
-        parts.add(stringResource(R.string.output_summary_supports, rates))
-    }
-    if (info.bitPerfectSupported) {
-        parts.add(stringResource(R.string.output_summary_bit_perfect))
-    }
-    return parts.joinToString(" · ")
-}
-
-@Composable
-fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
-    val controller = LocalPlayerController.current
-    val playerState by controller.state.collectAsStateWithLifecycle()
-    val outputInfo by LocalAudioOutputMonitor.current.info.collectAsStateWithLifecycle()
-    val settings = AppContainer.get().settings
-    val localeStore = AppContainer.get().locale
-    val language by localeStore.language.collectAsStateWithLifecycle(AppLanguage.SYSTEM)
-    val policy by settings.trackClickPolicy.collectAsStateWithLifecycle(TrackClickPolicy.REPLACE)
-    val maskEnabled by settings.maskEnabled.collectAsStateWithLifecycle(SettingsStore.Defaults.MASK_ENABLED)
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val gutter = magazineGutter(maxWidth)
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = gutter + innerPadding.calculateStartPadding(
-                        androidx.compose.ui.platform.LocalLayoutDirection.current
-                    ),
-                    end = gutter + innerPadding.calculateEndPadding(
-                        androidx.compose.ui.platform.LocalLayoutDirection.current
-                    ),
-                ),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 24.dp,
-                bottom = innerPadding.calculateBottomPadding() + 32.dp,
-            ),
-        ) {
-            item {
-                MagazineMasthead(
-                    title = stringResource(R.string.action_settings),
-                    onBack = { navController.popBackStack() },
-                )
-            }
-
-            item {
-                SettingsSectionHeader(stringResource(R.string.settings_section_playback))
-            }
-            PreferencesGroupLazy {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_click_policy_title),
-                        fontFamily = NotoVariableFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.settings_click_policy_summary),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp),
-                    ) {
-                        listOf(
-                            TrackClickPolicy.REPLACE to stringResource(R.string.settings_click_policy_replace),
-                            TrackClickPolicy.ENQUEUE to stringResource(R.string.settings_click_policy_enqueue),
-                        ).forEach { (option, label) ->
-                            val selected = policy == option
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        AppContainer.appScope.launch { settings.setTrackClickPolicy(option) }
-                                    }
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (selected) "■" else "□",
-                                    fontSize = 14.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = label,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                SettingsSectionHeader(stringResource(R.string.settings_section_output))
-            }
-            item {
-                val trackRate = playerState.currentTrack?.sampleRate ?: 0
-                val matched = trackRate > 0 && outputInfo.preferredMixerRates.contains(trackRate)
-                val status = when {
-                    trackRate <= 0 -> stringResource(R.string.output_status_unknown_rate)
-                    outputInfo.bitPerfectSupported && matched -> stringResource(
-                        R.string.output_status_bit_perfect,
-                        trackRate / 1000,
-                    )
-                    outputInfo.bitPerfectSupported -> stringResource(
-                        R.string.output_status_bit_perfect_resample,
-                        trackRate / 1000,
-                    )
-                    else -> stringResource(R.string.output_status_system_mix, trackRate / 1000)
-                }
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Text(
-                        text = audioOutputSummary(outputInfo),
-                        fontFamily = NotoVariableFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = status,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-            PreferencesGroupLazy {
-                PreferencesSwitch(
-                    name = stringResource(R.string.settings_offload_title),
-                    summary = stringResource(R.string.settings_offload_summary),
-                    isChecked = playerState.offloadEnabled,
-                    onCheckedChange = { enabled ->
-                        controller.send(PlayerCommand.SetOffloadEnabled(enabled))
-                        AppContainer.appScope.launch { settings.put(SettingsStore.Keys.OFFLOAD_ENABLED, enabled) }
-                    },
-                )
-                PreferencesDivider()
-                PreferencesSwitch(
-                    name = stringResource(R.string.settings_gapless_title),
-                    summary = stringResource(R.string.settings_gapless_summary),
-                    isChecked = playerState.gaplessOffloadEnabled,
-                    onCheckedChange = { enabled ->
-                        controller.send(PlayerCommand.SetGaplessOffloadEnabled(enabled))
-                        AppContainer.appScope.launch { settings.put(SettingsStore.Keys.GAPLESS_OFFLOAD_ENABLED, enabled) }
-                    },
-                )
-            }
-
-            item {
-                SettingsSectionHeader(stringResource(R.string.settings_section_appearance))
-            }
-            PreferencesGroupLazy {
-                PreferencesSwitch(
-                    name = stringResource(R.string.settings_full_cover_title),
-                    summary = stringResource(R.string.settings_full_cover_summary),
-                    isChecked = !maskEnabled,
-                    onCheckedChange = { fullCover ->
-                        AppContainer.appScope.launch { settings.put(SettingsStore.Keys.MASK_ENABLED, !fullCover) }
-                    },
-                )
-                PreferencesDivider()
-                PreferencesIntent(
-                    name = stringResource(R.string.settings_home_manage_title),
-                    summary = stringResource(R.string.settings_home_manage_summary),
-                    onClick = { navController.navigate(AppRoute.HOME_MANAGE) },
-                )
-            }
-
-            item {
-                SettingsSectionHeader(stringResource(R.string.settings_section_language))
-            }
-            PreferencesGroupLazy {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_language_title),
-                        fontFamily = NotoVariableFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.settings_language_summary),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Column {
-                        listOf(
-                            AppLanguage.SYSTEM to stringResource(R.string.language_follow_system),
-                            AppLanguage.ZH_CN to stringResource(R.string.language_simplified_chinese),
-                            AppLanguage.EN to stringResource(R.string.language_english),
-                        ).forEach { (option, label) ->
-                            val selected = language == option
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        AppContainer.appScope.launch { localeStore.setLanguage(option) }
-                                    }
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (selected) "■" else "□",
-                                    fontSize = 14.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = label,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                SettingsSectionHeader(stringResource(R.string.settings_section_about))
-            }
-            PreferencesGroupLazy {
-                PreferencesIntent(
-                    name = stringResource(R.string.settings_about_title),
-                    summary = stringResource(R.string.settings_about_summary),
-                    onClick = { navController.navigate(AppRoute.ABOUT) },
-                )
-            }
-        }
-    }
 }
 
 @Composable

@@ -7,7 +7,9 @@ import com.lollipop.auditory.R
 import com.lollipop.auditory.data.AudioInfo
 import com.lollipop.auditory.data.VideoInfo
 import com.lollipop.auditory.state.AudioRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 class LocalMediaLibrary(
@@ -78,7 +80,7 @@ class LocalMediaLibrary(
                     tracks = songs.map(AudioInfo::asTrack),
                 ),
             )
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     override suspend fun queue(request: QueueRequest): PlayQueue {

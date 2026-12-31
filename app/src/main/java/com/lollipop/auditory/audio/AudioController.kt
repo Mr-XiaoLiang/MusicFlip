@@ -18,7 +18,7 @@ import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.player.state.PlayerCommands
 import com.lollipop.auditory.player.state.PlayerController
 import com.lollipop.auditory.player.state.PlayerState
-import com.lollipop.auditory.player.state.PlayerStateRepository
+import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.tool.PermissionLauncher
 import com.lollipop.common.tools.LLog.Companion.registerLog
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +31,7 @@ class AudioController(private val delegate: AudioControllerDelegate) : PlayerCon
 
     private val log = registerLog()
 
-    override val state: StateFlow<PlayerState> get() = PlayerStateRepository.state
+    override val state: StateFlow<PlayerState> get() = AppContainer.get().playbackState.state
 
     override fun send(command: PlayerCommand) {
         delegate.send(command)
@@ -66,7 +66,8 @@ class AudioControllerDelegate(
     val controller = AudioController(this)
 
     private fun startService() {
-        if (PermissionLauncher.Permission.Notification.check(activity)) {
+        // 前台媒体服务的启动不以通知权限为前置条件：未授权时仍可播放，通知由系统按权限决定是否展示
+        if (PermissionLauncher.Permission.ReadMedia.check(activity)) {
             val intent = Intent(activity, AudioService::class.java).apply {
                 action = AudioService.ACTION_PLAY_MUSIC
             }
@@ -193,6 +194,13 @@ class AudioControllerDelegate(
 
             PlayerCommand.ClearQueue -> {
                 mc.sendCustomCommand(PlayerCommands.CLEAR_QUEUE, Bundle.EMPTY)
+            }
+
+            is PlayerCommand.SetBitPerfectEnabled -> {
+                mc.sendCustomCommand(
+                    PlayerCommands.SET_BIT_PERFECT,
+                    Bundle().apply { putBoolean(PlayerCommands.ARG_ENABLED, command.enabled) },
+                )
             }
 
             is PlayerCommand.SetGaplessOffloadEnabled -> {

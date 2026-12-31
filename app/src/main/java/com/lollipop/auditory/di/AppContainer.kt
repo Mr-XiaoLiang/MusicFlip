@@ -2,6 +2,7 @@ package com.lollipop.auditory.di
 
 import android.content.Context
 import androidx.room.Room
+import com.lollipop.auditory.data.LibraryFilters
 import com.lollipop.auditory.data.db.MusicDatabase
 import com.lollipop.auditory.data.db.RoomFavoriteRepository
 import com.lollipop.auditory.data.db.RoomPlayCounterRepository
@@ -12,10 +13,15 @@ import com.lollipop.auditory.data.store.SettingsStore
 import com.lollipop.auditory.library.FavoriteRepository
 import com.lollipop.auditory.library.PlayCounterRepository
 import com.lollipop.auditory.library.PlayHistoryRepository
+import com.lollipop.auditory.library.PlaybackCatalog
 import com.lollipop.auditory.library.PlaylistRepository
+import com.lollipop.auditory.player.state.PlaybackStateStore
+import com.lollipop.auditory.state.AudioRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 /** 全局依赖入口；在 LApplication 中初始化，避免各页面自行持有数据库实例。 */
 object AppContainer {
@@ -32,11 +38,12 @@ object AppContainer {
             if (instance != null) return
             val appContext = context.applicationContext
             val database = Room.databaseBuilder(appContext, MusicDatabase::class.java, "musicflip.db")
-                .addMigrations(MusicDatabase.MIGRATION_1_2)
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                .addMigrations(*MusicDatabase.MIGRATIONS)
                 .build()
             val settings = SettingsStore(appContext)
-            instance = Container(
+            val playbackState = PlaybackStateStore()
+            val catalog = PlaybackCatalog(appContext, playbackState)
+            val container = Container(
                 database = database,
                 settings = settings,
                 locale = AppLocaleStore(settings),
@@ -44,7 +51,16 @@ object AppContainer {
                 playHistoryRepository = RoomPlayHistoryRepository(database),
                 playCounterRepository = RoomPlayCounterRepository(database),
                 favoriteRepository = RoomFavoriteRepository(database),
+                playbackState = playbackState,
+                catalog = catalog,
             )
+            instance = container
+            catalog.start(appScope)
+            appScope.launch {
+                combine(settings.filterRecordings, settings.filterShortAudio) { recordings, short ->
+                    LibraryFilters(filterRecordings = recordings, filterShortAudio = short)
+                }.collect { AudioRepository.setFilters(it) }
+            }
         }
     }
 
@@ -58,6 +74,8 @@ object AppContainer {
         val playHistoryRepository: PlayHistoryRepository,
         val playCounterRepository: PlayCounterRepository,
         val favoriteRepository: FavoriteRepository,
+        val playbackState: PlaybackStateStore,
+        val catalog: PlaybackCatalog,
     )
 
 }

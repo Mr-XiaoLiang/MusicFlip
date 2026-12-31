@@ -207,4 +207,33 @@
     <string name="settings_about_summary">版本与应用说明</string>
     <string name="about_title">关于</string>
     <string name="about_description">MusicFlip 是一款以杂志式排版与手势操作为核心的本地音乐播放器。</string>
+
+    <!-- 权限与曲库状态 -->
+    <string name="permission_page_title">权限管理</string>
+    <string name="permission_optional_summary">音频权限为浏览与播放本地音乐所必需；视频权限与通知权限可按需授予，未授予时对应功能保持停用。</string>
+    <string name="permission_status_granted">已授权</string>
+    <string name="permission_status_not_granted">未授权，点击此处可请求授权</string>
+    <string name="settings_section_permission">权限</string>
+    <string name="settings_permission_title">权限管理</string>
+    <string name="settings_permission_summary">查看各权限授权状态，按需请求授权或打开系统设置。</string>
+    <string name="library_scan_failed_title">曲库扫描失败</string>
+    <string name="library_scan_failed_summary">读取本地媒体时发生错误，可重试扫描；已加载内容不受影响。</string>
+    <string name="action_retry">重试</string>
+
+    <!-- 曲库过滤与输出 -->
+    <string name="settings_section_library">曲库</string>
+    <string name="settings_filter_recordings_title">过滤录音</string>
+    <string name="settings_filter_recordings_summary">从曲库中隐藏录音目录内的音频文件。</string>
+    <string name="settings_filter_short_audio_title">过滤 30 秒以下音频</string>
+    <string name="settings_filter_short_audio_summary">从曲库中隐藏时长不足 30 秒的音频。</string>
+    <string name="settings_bit_perfect_title">系统原生直通</string>
+    <string name="settings_bit_perfect_summary">在系统支持 USB 原生直通时，按当前曲目采样率设置系统混音属性；不支持的设备保持标准输出。</string>
+    <string name="settings_lyrics_folder_title">歌词文件夹</string>
+    <string name="settings_lyrics_folder_summary">通过系统文件选择器授权一个存放 .lrc 歌词文件的文件夹，用于读取同目录歌词。</string>
+    <string name="lyrics_folder_none">未选择</string>
+    <string name="lyrics_folder_selected">已授权文件夹</string>
+    <string name="action_choose">选择</string>
+    <string name="action_clear_selection">清除选择</string>
+    <string name="settings_lyrics_folder_failed">无法保存所选文件夹的访问权限。</string>
 </resources>
+

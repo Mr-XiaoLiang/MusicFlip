@@ -36,13 +36,16 @@ class PermissionLauncher(
     private val requestPermissionLauncher by lazy {
         activity.registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
-        ) { map: Map<String, Boolean> ->
-            onResult(StateMap(map))
+        ) {
+            setResult(checkMusicPermission())
         }
     }
 
     val stateList = SnapshotStateList<PermissionResult>()
     private val isAllGrantedState = mutableStateOf(false)
+    private val isAudioGrantedState = mutableStateOf(false)
+    private val isVideoGrantedState = mutableStateOf(false)
+    private val isNotificationGrantedState = mutableStateOf(false)
 
     val delegate by lazy {
         Delegate(this)
@@ -61,6 +64,15 @@ class PermissionLauncher(
     fun onResume() {
         // 检查权限并更新状态
         setResult(checkMusicPermission())
+    }
+
+    /** 仅请求单个权限，供按功能启用与权限管理页使用。 */
+    fun request(permission: Permission) {
+        if (permission.check(activity)) {
+            setResult(checkMusicPermission())
+            return
+        }
+        requestPermissionLauncher.launch(arrayOf(permission.key))
     }
 
     fun request() {
@@ -101,6 +113,9 @@ class PermissionLauncher(
         stateList.clear()
         stateList.addAll(temp)
         isAllGrantedState.value = temp.all { it.isGranted }
+        isAudioGrantedState.value = Permission.ReadMedia.isGranted(state)
+        isVideoGrantedState.value = Permission.ReadVideo.isGranted(state)
+        isNotificationGrantedState.value = Permission.Notification.isGranted(state)
         onResultCallback(state)
     }
 
@@ -118,8 +133,27 @@ class PermissionLauncher(
                 return launcher?.isAllGranted ?: mutableStateOf(false)
             }
 
+        val isAudioGranted: State<Boolean>
+            get() {
+                return launcher?.isAudioGrantedState ?: mutableStateOf(false)
+            }
+
+        val isVideoGranted: State<Boolean>
+            get() {
+                return launcher?.isVideoGrantedState ?: mutableStateOf(false)
+            }
+
+        val isNotificationGranted: State<Boolean>
+            get() {
+                return launcher?.isNotificationGrantedState ?: mutableStateOf(false)
+            }
+
         fun launch() {
             launcher?.request()
+        }
+
+        fun request(permission: Permission) {
+            launcher?.request(permission)
         }
 
     }

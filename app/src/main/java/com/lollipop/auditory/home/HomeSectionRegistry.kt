@@ -19,6 +19,7 @@ class HomeSectionRegistry(context: Context) {
         YearsHomeComponent(appContext),
         SmartHomeComponent(appContext),
         VideosHomeComponent(appContext),
+        TodayDiscoveryHomeComponent(appContext),
         SongsHomeComponent(appContext),
     ).associateBy { it.id }
 

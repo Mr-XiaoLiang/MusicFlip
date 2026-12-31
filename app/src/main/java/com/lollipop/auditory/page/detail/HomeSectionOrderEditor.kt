@@ -63,6 +63,7 @@ internal fun HomeSectionId.title(): String = when (this) {
     HomeSectionId.YEARS -> stringResource(R.string.section_years)
     HomeSectionId.SMART -> stringResource(R.string.section_smart_playlists)
     HomeSectionId.VIDEOS -> stringResource(R.string.section_videos)
+    HomeSectionId.TODAY_DISCOVERY -> stringResource(R.string.section_today_discovery)
     HomeSectionId.SONGS -> stringResource(R.string.section_songs)
 }
 

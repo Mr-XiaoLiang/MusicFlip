@@ -16,6 +16,7 @@ enum class HomeSectionId(val key: String) {
     YEARS("years"),
     SMART("smart"),
     VIDEOS("videos"),
+    TODAY_DISCOVERY("today_discovery"),
     SONGS("songs");
 
     companion object {

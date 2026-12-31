@@ -155,6 +155,11 @@ fun SearchDetail(innerPadding: PaddingValues, navController: NavController) {
                         controller = controller,
                         policy = policy,
                         interaction = interaction,
+                        onFindSimilar = { track ->
+                            navController.navigate(
+                                AppRoute.similar(com.lollipop.auditory.recommend.SimilaritySeedType.TRACK.routeValue, track.id)
+                            )
+                        },
                     )
                 }
             }
@@ -173,6 +178,11 @@ fun SearchDetail(innerPadding: PaddingValues, navController: NavController) {
                         controller = controller,
                         policy = policy,
                         interaction = interaction,
+                        onFindSimilar = { track ->
+                            navController.navigate(
+                                AppRoute.similar(com.lollipop.auditory.recommend.SimilaritySeedType.TRACK.routeValue, track.id)
+                            )
+                        },
                     )
                 }
             }
@@ -204,6 +214,7 @@ private fun SearchTrackRow(
     controller: com.lollipop.auditory.player.state.PlayerController,
     policy: TrackClickPolicy,
     interaction: com.lollipop.auditory.ui.TrackInteractionState,
+    onFindSimilar: (Track) -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -233,7 +244,10 @@ private fun SearchTrackRow(
                 menuExpanded = interaction.pendingMenu?.first?.id == track.id,
                 onMenuDismiss = { interaction.onDismissMenu() },
                 menuItems = {
-                    TrackActionMenuItems(track = track) { action ->
+                    TrackActionMenuItems(
+                        track = track,
+                        onFindSimilar = { onFindSimilar(track) },
+                    ) { action ->
                         interaction.handleAction(action, controller)
                     }
                 },

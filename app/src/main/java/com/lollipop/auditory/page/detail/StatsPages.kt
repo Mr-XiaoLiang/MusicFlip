@@ -61,6 +61,7 @@ private fun StatsTrackGrid(
     currentTrackId: String?,
     controller: PlayerController,
     badgeForTrack: @Composable (Track) -> String? = { null },
+    onFindSimilar: ((Track) -> Unit)? = null,
 ) {
     val policy by AppContainer.get().settings.trackClickPolicy
         .collectAsStateWithLifecycle(TrackClickPolicy.REPLACE)
@@ -102,7 +103,10 @@ private fun StatsTrackGrid(
                             menuExpanded = interaction.pendingMenu?.first?.id == track.id,
                             onMenuDismiss = { interaction.onDismissMenu() },
                             menuItems = {
-                                TrackActionMenuItems(track = track) { action ->
+                                TrackActionMenuItems(
+                                    track = track,
+                                    onFindSimilar = onFindSimilar?.let { callback -> { callback(track) } },
+                                ) { action ->
                                     interaction.handleAction(action, controller)
                                 }
                             },
@@ -167,6 +171,14 @@ fun FavoritesDetail(innerPadding: PaddingValues, navController: NavController) {
                         queue = queue,
                         currentTrackId = currentTrackId,
                         controller = controller,
+                        onFindSimilar = { track ->
+                            navController.navigate(
+                                com.lollipop.auditory.router.AppRoute.similar(
+                                    com.lollipop.auditory.recommend.SimilaritySeedType.TRACK.routeValue,
+                                    track.id,
+                                )
+                            )
+                        },
                     )
                 }
             }
@@ -278,6 +290,14 @@ fun HistoryDetail(innerPadding: PaddingValues, navController: NavController) {
                         queue = historyQueue,
                         currentTrackId = currentTrackId,
                         controller = controller,
+                        onFindSimilar = { track ->
+                            navController.navigate(
+                                com.lollipop.auditory.router.AppRoute.similar(
+                                    com.lollipop.auditory.recommend.SimilaritySeedType.TRACK.routeValue,
+                                    track.id,
+                                )
+                            )
+                        },
                         badgeForTrack = { track ->
                             countByTrack[track.id]?.let { count ->
                                 pluralStringResource(R.plurals.play_count_badge, count, count)

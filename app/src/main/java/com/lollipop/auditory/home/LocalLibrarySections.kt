@@ -1,5 +1,6 @@
 package com.lollipop.auditory.home
 
+import com.lollipop.auditory.recommend.SimilaritySeedType
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -115,6 +116,11 @@ class AlbumsHomeComponent(appContext: Context) :
                                 tracks = albumTracks,
                                 controller = host.controller,
                                 onDismiss = dismiss,
+                                onFindSimilar = {
+                                    host.navController.navigate(
+                                        AppRoute.similar(SimilaritySeedType.ALBUM.routeValue, album.id.toString())
+                                    )
+                                },
                             )
                         },
                     )
@@ -169,6 +175,11 @@ class ArtistsHomeComponent(appContext: Context) :
                                 tracks = artistTracks,
                                 controller = host.controller,
                                 onDismiss = dismiss,
+                                onFindSimilar = {
+                                    host.navController.navigate(
+                                        AppRoute.similar(SimilaritySeedType.ARTIST.routeValue, artist.id.toString())
+                                    )
+                                },
                             )
                         },
                     )
@@ -452,7 +463,14 @@ class SongsHomeComponent(appContext: Context) :
                                 menuExpanded = host.interaction.pendingMenu?.first?.id == track.id,
                                 onMenuDismiss = { host.interaction.onDismissMenu() },
                                 menuItems = {
-                                    TrackActionMenuItems(track = track) { action ->
+                                    TrackActionMenuItems(
+                                        track = track,
+                                        onFindSimilar = {
+                                            host.navController.navigate(
+                                                AppRoute.similar(SimilaritySeedType.TRACK.routeValue, track.id)
+                                            )
+                                        },
+                                    ) { action ->
                                         host.interaction.handleAction(action, host.controller)
                                     }
                                 },

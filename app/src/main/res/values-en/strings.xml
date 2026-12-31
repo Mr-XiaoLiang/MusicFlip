@@ -235,5 +235,35 @@
     <string name="action_choose">Choose</string>
     <string name="action_clear_selection">Clear selection</string>
     <string name="settings_lyrics_folder_failed">Unable to persist access to the selected folder.</string>
+
+    <!-- Today's discovery and find similar -->
+    <string name="section_today_discovery">Daily discovery</string>
+    <string name="today_discovery_summary">Updated once a day with tracks selected from local listening records and library features.</string>
+    <string name="discovery_reason_favorite_artist">From artists you listen to often</string>
+    <string name="discovery_reason_favorite_genre">From genres you listen to often</string>
+    <string name="discovery_reason_adjacent">Related genre pick</string>
+    <string name="discovery_reason_rediscover">Not played recently</string>
+    <string name="discovery_reason_recent_added">Recently added to the library</string>
+    <string name="discovery_reason_exploration">Library exploration pick</string>
+    <string name="discovery_reason_cooccurrence">Often appears with favorites</string>
+    <string name="menu_find_similar">Find similar</string>
+    <string name="similar_title">Find similar</string>
+    <string name="similar_subtitle_track">Track · %1$s</string>
+    <string name="similar_subtitle_artist">Artist · %1$s</string>
+    <string name="similar_subtitle_album">Album · %1$s</string>
+    <string name="similar_section_tracks">Similar tracks</string>
+    <string name="similar_section_artists">Similar artists</string>
+    <string name="similar_section_albums">Similar albums</string>
+    <string name="similar_empty">Not enough similar content found in the local library.</string>
+    <string name="similar_invalid_seed">The selected track, artist or album could not be found.</string>
+    <string name="similar_reason_same_artist">Same artist</string>
+    <string name="similar_reason_same_album">Same album</string>
+    <string name="similar_reason_same_genre">Same genre</string>
+    <string name="similar_reason_cooccurrence">Often appears together in playlists or history</string>
+    <string name="similar_reason_similar_year">Similar era</string>
+    <string name="similar_reason_similar_format">Similar duration and format</string>
+    <string name="similar_reason_same_artist_album">Other albums by the same artist</string>
+    <string name="similar_loading">Finding similar content…</string>
 </resources>
+
 

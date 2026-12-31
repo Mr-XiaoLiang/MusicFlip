@@ -23,6 +23,7 @@ import com.lollipop.auditory.page.detail.HistoryDetail
 import com.lollipop.auditory.page.detail.HomeManageDetail
 import com.lollipop.auditory.page.detail.SearchDetail
 import com.lollipop.auditory.page.detail.SettingsDetail
+import com.lollipop.auditory.page.detail.SimilarDetail
 import com.lollipop.auditory.page.PermissionPage
 import com.lollipop.auditory.page.detail.SongsDetail
 import com.lollipop.auditory.router.AppRoute
@@ -110,6 +111,26 @@ fun MusicFlipNavHost(
         composable(AppRoute.HOME_MANAGE) {
             PaperPage {
                 HomeManageDetail(innerPadding = innerPadding, navController = navController)
+            }
+        }
+        composable(
+            route = AppRoute.SIMILAR,
+            arguments = listOf(
+                navArgument(AppRoute.ARG_SEED_TYPE) { type = NavType.StringType },
+                navArgument(AppRoute.ARG_SEED_ID) {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) { backStackEntry ->
+            val args = backStackEntry.arguments
+            PaperPage {
+                SimilarDetail(
+                    innerPadding = innerPadding,
+                    navController = navController,
+                    seedTypeRaw = args?.getString(AppRoute.ARG_SEED_TYPE).orEmpty(),
+                    seedId = args?.getString(AppRoute.ARG_SEED_ID).orEmpty(),
+                )
             }
         }
         composable(AppRoute.PERMISSIONS) {

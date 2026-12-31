@@ -82,6 +82,7 @@ class TrackInteractionState {
     ) {
         when (action) {
             TrackAction.ADD_TO_PLAYLIST -> pendingAddToPlaylist = track
+            TrackAction.FIND_SIMILAR -> Unit
             TrackAction.TOGGLE_FAVORITE -> {
                 AppContainer.appScope.launch {
                     AppContainer.get().favoriteRepository.toggle(track)
@@ -111,6 +112,7 @@ enum class TrackAction {
     ADD_TO_QUEUE,
     ADD_TO_PLAYLIST,
     TOGGLE_FAVORITE,
+    FIND_SIMILAR,
 }
 
 /** 长按曲目后的显式动作，覆盖默认点击策略。 */
@@ -125,7 +127,7 @@ fun performTrackAction(
         TrackAction.PLAY -> controller.send(PlayerCommand.Play(queue, index))
         TrackAction.PLAY_NEXT -> controller.send(PlayerCommand.Enqueue(track, EnqueuePosition.NEXT))
         TrackAction.ADD_TO_QUEUE -> controller.send(PlayerCommand.Enqueue(track, EnqueuePosition.END))
-        TrackAction.ADD_TO_PLAYLIST, TrackAction.TOGGLE_FAVORITE -> Unit
+        TrackAction.ADD_TO_PLAYLIST, TrackAction.TOGGLE_FAVORITE, TrackAction.FIND_SIMILAR -> Unit
     }
 }
 
@@ -142,17 +144,19 @@ fun rememberFavoriteState(trackId: String): Boolean {
 fun TrackActionMenuItems(
     track: Track,
     onDismiss: () -> Unit = {},
+    onFindSimilar: (() -> Unit)? = null,
     onAction: (TrackAction) -> Unit,
 ) {
     val isFavorite = rememberFavoriteState(track.id)
-    val labels = listOf(
-        TrackAction.PLAY to stringResource(R.string.menu_play_now),
-        TrackAction.PLAY_NEXT to stringResource(R.string.menu_play_next),
-        TrackAction.ADD_TO_QUEUE to stringResource(R.string.menu_add_to_queue),
-        TrackAction.ADD_TO_PLAYLIST to stringResource(R.string.menu_add_to_playlist),
+    val labels = mutableListOf<Pair<TrackAction, String>>()
+    labels.add(TrackAction.PLAY to stringResource(R.string.menu_play_now))
+    labels.add(TrackAction.PLAY_NEXT to stringResource(R.string.menu_play_next))
+    labels.add(TrackAction.ADD_TO_QUEUE to stringResource(R.string.menu_add_to_queue))
+    labels.add(TrackAction.ADD_TO_PLAYLIST to stringResource(R.string.menu_add_to_playlist))
+    labels.add(
         TrackAction.TOGGLE_FAVORITE to stringResource(
             if (isFavorite) R.string.menu_remove_from_favorites else R.string.menu_add_to_favorites,
-        ),
+        )
     )
     labels.forEachIndexed { index, (action, label) ->
         if (index > 0) {
@@ -172,6 +176,22 @@ fun TrackActionMenuItems(
             },
         )
     }
+    if (onFindSimilar != null) {
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = stringResource(R.string.menu_find_similar),
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            onClick = {
+                onDismiss()
+                onFindSimilar()
+            },
+        )
+    }
 }
 
 /** 合集方块（专辑、歌手、歌单）一致的长按动作：立即播放整组或追加到队尾。 */
@@ -180,16 +200,18 @@ fun CollectionActionMenuItems(
     tracks: List<Track>,
     controller: PlayerController,
     onDismiss: () -> Unit = {},
+    onFindSimilar: (() -> Unit)? = null,
 ) {
-    if (tracks.isEmpty()) return
-    val labels = listOf(
-        stringResource(R.string.menu_play_now) to {
+    if (tracks.isEmpty() && onFindSimilar == null) return
+    val labels = mutableListOf<Pair<String, () -> Unit>>()
+    if (tracks.isNotEmpty()) {
+        labels.add(stringResource(R.string.menu_play_now) to {
             controller.send(PlayerCommand.Play(PlayQueue("collection/action", "", tracks = tracks), 0))
-        },
-        stringResource(R.string.menu_add_to_queue) to {
+        })
+        labels.add(stringResource(R.string.menu_add_to_queue) to {
             controller.send(PlayerCommand.EnqueueTracks(tracks, EnqueuePosition.END))
-        },
-    )
+        })
+    }
     labels.forEachIndexed { index, (label, action) ->
         if (index > 0) {
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
@@ -205,6 +227,24 @@ fun CollectionActionMenuItems(
             onClick = {
                 onDismiss()
                 action()
+            },
+        )
+    }
+    if (onFindSimilar != null) {
+        if (labels.isNotEmpty()) {
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+        }
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = stringResource(R.string.menu_find_similar),
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            onClick = {
+                onDismiss()
+                onFindSimilar()
             },
         )
     }

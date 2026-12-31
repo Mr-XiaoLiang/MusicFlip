@@ -1,5 +1,6 @@
 package com.lollipop.auditory.home
 
+import com.lollipop.auditory.recommend.SimilaritySeedType
 import android.content.Context
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.AlertDialog
@@ -108,6 +109,11 @@ class FavoritesHomeComponent(appContext: Context) :
                                 TrackActionMenuItems(
                                     track = favorite.track,
                                     onDismiss = dismiss,
+                                    onFindSimilar = {
+                                        host.navController.navigate(
+                                            AppRoute.similar(SimilaritySeedType.TRACK.routeValue, favorite.track.id)
+                                        )
+                                    },
                                 ) { action ->
                                     host.interaction.handleAction(action, favorite.track, favoriteQueue, host.controller)
                                 }
@@ -188,6 +194,11 @@ class RecentHomeComponent(appContext: Context) :
                                 TrackActionMenuItems(
                                     track = entry.track,
                                     onDismiss = dismiss,
+                                    onFindSimilar = {
+                                        host.navController.navigate(
+                                            AppRoute.similar(SimilaritySeedType.TRACK.routeValue, entry.track.id)
+                                        )
+                                    },
                                 ) { action ->
                                     host.interaction.handleAction(action, entry.track, recentQueue, host.controller)
                                 }
@@ -561,6 +572,11 @@ class VideosHomeComponent(appContext: Context) :
                                 TrackActionMenuItems(
                                     track = track,
                                     onDismiss = dismiss,
+                                    onFindSimilar = {
+                                        host.navController.navigate(
+                                            AppRoute.similar(SimilaritySeedType.TRACK.routeValue, track.id)
+                                        )
+                                    },
                                 ) { action ->
                                     host.interaction.handleAction(action, track, videoQueue, host.controller)
                                 }

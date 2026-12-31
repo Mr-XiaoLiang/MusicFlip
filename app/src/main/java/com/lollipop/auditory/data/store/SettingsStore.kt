@@ -31,6 +31,19 @@ data class PlaybackSnapshot(
     val playMode: String,
 )
 
+/** 今日发现当日缓存条目，理由以枚举名称保存。 */
+data class TodayDiscoveryCacheEntry(
+    val trackId: String,
+    val reason: String,
+)
+
+/** 今日发现的当日缓存：日期、曲库快照版本与曲目理由列表。 */
+data class TodayDiscoveryCache(
+    val date: String,
+    val snapshotVersion: Long,
+    val entries: List<TodayDiscoveryCacheEntry>,
+)
+
 /** 播放服务启动所需的偏好快照，避免服务直接读取底层键值。 */
 data class BootPreferences(
     val offloadEnabled: Boolean,
@@ -214,6 +227,32 @@ class SettingsStore(context: Context) {
         }
     }
 
+    suspend fun readTodayDiscovery(): TodayDiscoveryCache? {
+        val prefs = preferences.first()
+        val date = prefs[Keys.TODAY_DISCOVERY_DATE].orEmpty()
+        if (date.isBlank()) return null
+        val version = prefs[Keys.TODAY_DISCOVERY_SNAPSHOT] ?: 0L
+        val raw = prefs[Keys.TODAY_DISCOVERY_ENTRIES].orEmpty()
+        val entries = raw.split('\n').mapNotNull { line ->
+            val separator = line.indexOf('|')
+            if (separator <= 0 || separator >= line.lastIndex) return@mapNotNull null
+            TodayDiscoveryCacheEntry(
+                trackId = line.substring(0, separator),
+                reason = line.substring(separator + 1),
+            )
+        }
+        return TodayDiscoveryCache(date = date, snapshotVersion = version, entries = entries)
+    }
+
+    suspend fun saveTodayDiscovery(cache: TodayDiscoveryCache) {
+        val encoded = cache.entries.joinToString("\n") { "${it.trackId}|${it.reason}" }
+        dataStore.edit { preferences ->
+            preferences[Keys.TODAY_DISCOVERY_DATE] = cache.date
+            preferences[Keys.TODAY_DISCOVERY_SNAPSHOT] = cache.snapshotVersion
+            preferences[Keys.TODAY_DISCOVERY_ENTRIES] = encoded
+        }
+    }
+
     suspend fun readBootPreferences(): BootPreferences {
         val prefs = preferences.first()
         val savedTracks = prefs[Keys.LAST_QUEUE_TRACKS].orEmpty()
@@ -252,6 +291,9 @@ class SettingsStore(context: Context) {
         val PLAY_MODE = stringPreferencesKey("play_mode")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val LYRICS_TREE_URI = stringPreferencesKey("lyrics_tree_uri")
+        val TODAY_DISCOVERY_DATE = stringPreferencesKey("today_discovery_date")
+        val TODAY_DISCOVERY_SNAPSHOT = longPreferencesKey("today_discovery_snapshot")
+        val TODAY_DISCOVERY_ENTRIES = stringPreferencesKey("today_discovery_entries")
         val SONG_SORT_ORDER = stringPreferencesKey("song_sort_order")
         val ALBUM_SORT_ORDER = stringPreferencesKey("album_sort_order")
         val ARTIST_SORT_ORDER = stringPreferencesKey("artist_sort_order")

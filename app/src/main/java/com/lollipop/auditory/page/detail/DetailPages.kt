@@ -148,7 +148,14 @@ internal fun TrackListColumn(
                             menuExpanded = interaction.pendingMenu?.first?.id == track.id,
                             onMenuDismiss = { interaction.onDismissMenu() },
                             menuItems = {
-                                TrackActionMenuItems(track = track) { action ->
+                                TrackActionMenuItems(
+                                    track = track,
+                                    onFindSimilar = {
+                                        navController.navigate(
+                                            AppRoute.similar(com.lollipop.auditory.recommend.SimilaritySeedType.TRACK.routeValue, track.id)
+                                        )
+                                    },
+                                ) { action ->
                                     interaction.handleAction(action, controller)
                                 }
                             },

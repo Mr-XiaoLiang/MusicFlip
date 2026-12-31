@@ -235,5 +235,35 @@
     <string name="action_choose">选择</string>
     <string name="action_clear_selection">清除选择</string>
     <string name="settings_lyrics_folder_failed">无法保存所选文件夹的访问权限。</string>
+
+    <!-- 今日发现与找相似 -->
+    <string name="section_today_discovery">今日发现</string>
+    <string name="today_discovery_summary">每日更新一次，结合本地收听记录与曲库特征选取的曲目。</string>
+    <string name="discovery_reason_favorite_artist">常听歌手的曲目</string>
+    <string name="discovery_reason_favorite_genre">常听风格的曲目</string>
+    <string name="discovery_reason_adjacent">来自相近风格的曲目</string>
+    <string name="discovery_reason_rediscover">较长时间未播放</string>
+    <string name="discovery_reason_recent_added">近期加入曲库</string>
+    <string name="discovery_reason_exploration">来自本地曲库的探索推荐</string>
+    <string name="discovery_reason_cooccurrence">常与收藏曲目一同出现</string>
+    <string name="menu_find_similar">找相似</string>
+    <string name="similar_title">找相似</string>
+    <string name="similar_subtitle_track">歌曲 · %1$s</string>
+    <string name="similar_subtitle_artist">歌手 · %1$s</string>
+    <string name="similar_subtitle_album">专辑 · %1$s</string>
+    <string name="similar_section_tracks">相似曲目</string>
+    <string name="similar_section_artists">相似歌手</string>
+    <string name="similar_section_albums">相似专辑</string>
+    <string name="similar_empty">本地曲库中暂未找到足够的相似内容。</string>
+    <string name="similar_invalid_seed">未找到对应的曲目、歌手或专辑信息。</string>
+    <string name="similar_reason_same_artist">同歌手</string>
+    <string name="similar_reason_same_album">同专辑</string>
+    <string name="similar_reason_same_genre">同风格</string>
+    <string name="similar_reason_cooccurrence">歌单或播放记录中常一同出现</string>
+    <string name="similar_reason_similar_year">年代接近</string>
+    <string name="similar_reason_similar_format">时长与格式接近</string>
+    <string name="similar_reason_same_artist_album">同歌手的其他专辑</string>
+    <string name="similar_loading">正在查找相似内容…</string>
 </resources>
+
 

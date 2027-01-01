@@ -181,7 +181,7 @@ fun SimilarDetail(
                                 key = { index, item -> "similar-artist-$index-${item.artistId}" },
                             ) { _, item ->
                                 SimilarCollectionRow(
-                                    title = item.name,
+                                    title = item.name.ifBlank { stringResource(R.string.unknown_artist) },
                                     subtitle = pluralStringResource(
                                         R.plurals.track_count,
                                         item.songs.size,
@@ -201,8 +201,8 @@ fun SimilarDetail(
                                 key = { index, item -> "similar-album-$index-${item.albumId}" },
                             ) { _, item ->
                                 SimilarCollectionRow(
-                                    title = item.title,
-                                    subtitle = item.artist,
+                                    title = item.title.ifBlank { stringResource(R.string.unknown_album) },
+                                    subtitle = item.artist.ifBlank { stringResource(R.string.unknown_artist) },
                                     reason = stringResource(similarReasonRes(item.reason)),
                                     onClick = { navController.navigate(AppRoute.album(item.albumId)) },
                                 )
@@ -220,9 +220,18 @@ fun SimilarDetail(
 private fun similarSubtitle(state: SimilarPageState): String? {
     val content = (state as? SimilarPageState.Content)?.content ?: return null
     return when (content) {
-        is SimilarContent.Tracks -> stringResource(R.string.similar_subtitle_track, content.seedTitle)
-        is SimilarContent.Artists -> stringResource(R.string.similar_subtitle_artist, content.seedTitle)
-        is SimilarContent.Albums -> stringResource(R.string.similar_subtitle_album, content.seedTitle)
+        is SimilarContent.Tracks -> stringResource(
+            R.string.similar_subtitle_track,
+            content.seedTitle.ifBlank { stringResource(R.string.placeholder_untitled) },
+        )
+        is SimilarContent.Artists -> stringResource(
+            R.string.similar_subtitle_artist,
+            content.seedTitle.ifBlank { stringResource(R.string.unknown_artist) },
+        )
+        is SimilarContent.Albums -> stringResource(
+            R.string.similar_subtitle_album,
+            content.seedTitle.ifBlank { stringResource(R.string.unknown_album) },
+        )
     }
 }
 

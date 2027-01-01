@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -85,6 +86,7 @@ class MainActivity : AuditoryBasicActivity() {
                 LocalContext provides localizedContext,
                 LocalConfiguration provides localizedConfiguration,
                 LocalResources provides localizedContext.resources,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
             ) {
                 val registry = remember(localizedContext) { LibraryRegistry(localizedContext) }
                 MediaFlowTheme {

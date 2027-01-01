@@ -24,6 +24,8 @@ import com.lollipop.auditory.page.detail.HomeManageDetail
 import com.lollipop.auditory.page.detail.SearchDetail
 import com.lollipop.auditory.page.detail.SettingsDetail
 import com.lollipop.auditory.page.detail.SimilarDetail
+import com.lollipop.auditory.page.detail.CastDetail
+import com.lollipop.auditory.page.detail.OutputInfoDetail
 import com.lollipop.auditory.page.PermissionPage
 import com.lollipop.auditory.page.detail.SongsDetail
 import com.lollipop.auditory.router.AppRoute
@@ -131,6 +133,16 @@ fun MusicFlipNavHost(
                     seedTypeRaw = args?.getString(AppRoute.ARG_SEED_TYPE).orEmpty(),
                     seedId = args?.getString(AppRoute.ARG_SEED_ID).orEmpty(),
                 )
+            }
+        }
+        composable(AppRoute.CAST) {
+            PaperPage {
+                CastDetail(innerPadding = innerPadding, navController = navController)
+            }
+        }
+        composable(AppRoute.OUTPUT_INFO) {
+            PaperPage {
+                OutputInfoDetail(innerPadding = innerPadding, navController = navController)
             }
         }
         composable(AppRoute.PERMISSIONS) {

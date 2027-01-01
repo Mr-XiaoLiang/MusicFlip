@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.Player
@@ -28,7 +29,19 @@ import com.lollipop.auditory.library.TrackCodec
 import com.lollipop.auditory.output.AudioOutput
 import com.lollipop.auditory.output.AudioOutputListener
 import com.lollipop.auditory.output.AudioOutputState
+import com.lollipop.auditory.output.NetworkProtocol
+import com.lollipop.auditory.output.OutputConnectionState
+import com.lollipop.auditory.output.OutputDevice
+import com.lollipop.auditory.output.OutputDeviceKind
+import com.lollipop.auditory.output.OutputErrorCode
 import com.lollipop.auditory.output.OutputRouteKind
+import com.lollipop.auditory.output.OutputStatus
+import com.lollipop.auditory.output.network.CastState
+import com.lollipop.auditory.output.network.DlnaCastSession
+import com.lollipop.auditory.output.network.DlnaRenderer
+import com.lollipop.auditory.output.network.DlnaTrackSource
+import com.lollipop.auditory.library.PlaybackDescriptor
+import com.lollipop.auditory.output.ResourceCoordinator
 import com.lollipop.auditory.output.OutputRouter
 import com.lollipop.auditory.player.state.EnqueuePosition
 import com.lollipop.auditory.player.state.PlayMode
@@ -42,6 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -53,6 +67,8 @@ class AudioService : MediaSessionService() {
         const val MUSIC_PLAYBACK_CHANNEL = "MUSIC_PLAYBACK_CHANNEL"
         const val MUSIC_FOREGROUND_CHANNEL = "MUSIC_FOREGROUND_CHANNEL"
         const val EMPTY_NOTIFICATION_ID = 233
+        private const val VOLUME_COMMAND_DEBOUNCE_MS = 220L
+        private const val REMOTE_STOP_CONFIRM_MS = 1200L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -61,6 +77,8 @@ class AudioService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var output: AudioOutput? = null
+    private var resourceCoordinator: ResourceCoordinator? = null
+    private var castSession: DlnaCastSession? = null
     private val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var queueMeta = PlayQueue("local/all", "")
@@ -76,6 +94,26 @@ class AudioService : MediaSessionService() {
     private var playbackInitialized = false
     private var lastPositionSaveAt = 0L
     private var lastSavedQueueSignature: Int? = null
+
+    private val castSyncListener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            mainHandler.post { syncCastTrack() }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            mainHandler.post { castSession?.setPlaying(isPlaying) }
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                mainHandler.post { castSession?.seek(output?.currentPosition ?: 0L) }
+            }
+        }
+    }
 
     /** 单曲循环或播放结束时重置记录锚点，使同一曲目再次播放能够重新计数。 */
     private val playbackRecordListener = object : Player.Listener {
@@ -130,6 +168,17 @@ class AudioService : MediaSessionService() {
                     playbackInitialized = true
                 }
             }
+        }
+        preloadScope.launch {
+            container.castStore.selectedRenderer.collect { renderer ->
+                stopCastInternal()
+                if (renderer != null) startCast(renderer)
+            }
+        }
+        preloadScope.launch {
+            container.castStore.volumeRequests
+                .debounce(VOLUME_COMMAND_DEBOUNCE_MS)
+                .collect { percent -> castSession?.setVolume(percent) }
         }
         preloadScope.launch {
             stateStore.state.collect { state ->
@@ -263,7 +312,9 @@ class AudioService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     private fun createOutput() {
-        val out = OutputRouter.create(applicationContext, OutputRouteKind.STANDARD)
+        val coordinator = ResourceCoordinator(applicationContext).also { it.start() }
+        resourceCoordinator = coordinator
+        val out = OutputRouter.create(applicationContext, OutputRouteKind.STANDARD, coordinator)
         out.addListener(object : AudioOutputListener {
             override fun onStateChanged(state: AudioOutputState) {
                 postToMain { publishState() }
@@ -274,6 +325,7 @@ class AudioService : MediaSessionService() {
             }
         })
         out.sessionPlayer?.addListener(playbackRecordListener)
+        out.sessionPlayer?.addListener(castSyncListener)
         output = out
         mediaSession = MediaSession.Builder(this, out.sessionPlayer ?: error("Standard output must expose a local player"))
             .setCallback(SessionCallback())
@@ -298,40 +350,50 @@ class AudioService : MediaSessionService() {
         setMediaNotificationProvider(notificationProvider)
     }
 
-    private fun updateForegroundNotification() {
+    private fun updateForegroundNotification(): Boolean {
         val session = mediaSession
         if (session?.player?.isPlaying == true) {
             getSystemService(NotificationManager::class.java).cancel(EMPTY_NOTIFICATION_ID)
-            return
+            return true
         }
-        NotificationChannel(
-            MUSIC_FOREGROUND_CHANNEL,
-            getString(R.string.notification_channel_foreground),
-            NotificationManager.IMPORTANCE_LOW,
-        ).also {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(it)
-        }
-        val placeholderNotification = NotificationCompat.Builder(this, MUSIC_FOREGROUND_CHANNEL)
-            .setSmallIcon(R.drawable.play_arrow_24)
-            .setContentTitle(getString(R.string.app_name))
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+        return try {
+            NotificationChannel(
+                MUSIC_FOREGROUND_CHANNEL,
+                getString(R.string.notification_channel_foreground),
+                NotificationManager.IMPORTANCE_LOW,
+            ).also {
+                getSystemService(NotificationManager::class.java).createNotificationChannel(it)
+            }
+            val placeholderNotification = NotificationCompat.Builder(this, MUSIC_FOREGROUND_CHANNEL)
+                .setSmallIcon(R.drawable.play_arrow_24)
+                .setContentTitle(getString(R.string.app_name))
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                EMPTY_NOTIFICATION_ID,
-                placeholderNotification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-            )
-        } else {
-            startForeground(EMPTY_NOTIFICATION_ID, placeholderNotification)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    EMPTY_NOTIFICATION_ID,
+                    placeholderNotification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(EMPTY_NOTIFICATION_ID, placeholderNotification)
+            }
+            true
+        } catch (error: Throwable) {
+            Log.w("AudioService", "startForeground not allowed: ${error.javaClass.simpleName}")
+            false
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        updateForegroundNotification()
+        val foregroundStarted = updateForegroundNotification()
+        if (!foregroundStarted && mediaSession?.player?.isPlaying != true) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -506,6 +568,7 @@ class AudioService : MediaSessionService() {
 
     private fun publishState(positionOverride: Long? = null) {
         val out = output ?: return
+        stateStore.publishOutputStatus(out.status.value)
         stateStore.publishState(
             PlayerState(
                 queue = queueMeta,
@@ -522,12 +585,125 @@ class AudioService : MediaSessionService() {
         )
     }
 
+    private fun startCast(renderer: DlnaRenderer) {
+        val out = output ?: return
+        val store = container.castStore
+        var session: DlnaCastSession? = null
+        session = DlnaCastSession(
+            context = applicationContext,
+            renderer = renderer,
+            resolver = { trackId -> resolveCastSource(trackId) },
+            onState = { state ->
+                mainHandler.post {
+                    if (castSession === session) {
+                        store.updateState(state)
+                        out.updateNetworkStatus(
+                            OutputStatus(
+                                route = OutputRouteKind.NETWORK,
+                                protocol = NetworkProtocol.DLNA_UPNP,
+                                device = OutputDevice(renderer.udn, renderer.displayName, OutputDeviceKind.NETWORK),
+                                negotiatedFormat = null,
+                                connectionState = state.connectionState,
+                                errorCode = state.errorCode,
+                                fallbackReason = state.message,
+                            )
+                        )
+                        publishState()
+                    }
+                }
+            },
+            onRemoteStopped = {
+                mainHandler.post {
+                    if (castSession !== session) return@post
+                    val expectedIndex = out.state.currentIndex.coerceAtLeast(0)
+                    val expectedTrackId = queueOrder.active.getOrNull(expectedIndex)?.id
+                    mainHandler.postDelayed({
+                        if (castSession !== session) return@postDelayed
+                        val currentOutput = output ?: return@postDelayed
+                        val currentIndex = currentOutput.state.currentIndex.coerceAtLeast(0)
+                        val currentTrackId = queueOrder.active.getOrNull(currentIndex)?.id
+                        if (currentOutput.state.isPlaying &&
+                            currentIndex == expectedIndex &&
+                            currentTrackId == expectedTrackId
+                        ) {
+                            currentOutput.setPlayWhenReady(false)
+                        }
+                    }, REMOTE_STOP_CONFIRM_MS)
+                }
+            },
+        )
+        castSession = session
+        out.setLocalSilent(true)
+        val index = out.state.currentIndex.coerceAtLeast(0)
+        val tracks = queueOrder.active
+        val track = tracks.getOrNull(index)
+        if (track == null) {
+            store.updateState(
+                CastState(
+                    active = true,
+                    rendererName = renderer.displayName,
+                    connectionState = OutputConnectionState.ERROR,
+                    errorCode = OutputErrorCode.FORMAT_UNSUPPORTED,
+                    message = null,
+                )
+            )
+            return
+        }
+        val next = tracks.getOrNull(index + 1)
+        session?.start(track, next, out.currentPosition, out.state.isPlaying)
+        publishState()
+    }
+
+    private fun resolveCastSource(trackId: String): DlnaTrackSource? {
+        val track = stateStore.catalog.value[trackId]
+            ?: queueOrder.active.firstOrNull { it.id == trackId }
+            ?: return null
+        val playback = track.playback as? PlaybackDescriptor.Local ?: return null
+        return DlnaTrackSource(
+            track = track,
+            uri = playback.uri,
+            mimeType = track.mimeType,
+        )
+    }
+
+    private fun syncCastTrack() {
+        val session = castSession ?: return
+        val out = output ?: return
+        val index = out.state.currentIndex.coerceAtLeast(0)
+        val tracks = queueOrder.active
+        val track = tracks.getOrNull(index)
+        if (track == null) {
+            session.stop()
+            return
+        }
+        val next = tracks.getOrNull(index + 1)
+        session.onTrackChanged(track, next, out.currentPosition, out.state.isPlaying)
+    }
+
+    private fun stopCastInternal() {
+        val session = castSession ?: return
+        castSession = null
+        session.stop()
+        val out = output
+        out?.setLocalSilent(false)
+        out?.updateNetworkStatus(null)
+        if (!container.castStore.selectedRenderer.value.let { it != null }) {
+            container.castStore.updateState(CastState())
+        }
+        publishState()
+    }
+
     override fun onDestroy() {
+        castSession?.stop()
+        castSession = null
+        output?.sessionPlayer?.removeListener(castSyncListener)
         output?.sessionPlayer?.removeListener(playbackRecordListener)
         mediaSession?.run {
             release()
         }
         output?.release()
+        resourceCoordinator?.stop()
+        resourceCoordinator = null
         mediaSession = null
         output = null
         sleepTimerJob?.cancel()

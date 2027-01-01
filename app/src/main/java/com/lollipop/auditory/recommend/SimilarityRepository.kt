@@ -118,7 +118,7 @@ object SimilarityRepository {
                 if (seedSongs.isEmpty()) return invalidOrLoading(loadState, seedType)
                 val items = SimilarityEngine.similarArtists(artistId, context)
                 if (items.isEmpty()) null else SimilarContent.Artists(
-                    seedTitle = seedSongs.first().artist.ifBlank { "Artist $artistId" },
+                    seedTitle = seedSongs.first().artist,
                     items = items,
                 )
             }
@@ -128,7 +128,7 @@ object SimilarityRepository {
                 if (seedSongs.isEmpty()) return invalidOrLoading(loadState, seedType)
                 val items = SimilarityEngine.similarAlbums(albumId, context)
                 if (items.isEmpty()) null else SimilarContent.Albums(
-                    seedTitle = seedSongs.first().album.ifBlank { "Album $albumId" },
+                    seedTitle = seedSongs.first().album,
                     items = items,
                 )
             }

@@ -167,7 +167,6 @@ object SimilarityEngine {
             .filter { it.artistId > 0L }
             .groupBy { it.artistId }
         val seedSongs = groups[seedArtistId] ?: return emptyList()
-        val seedName = seedSongs.first().artist.ifBlank { "Artist $seedArtistId" }
         val trackToArtist = groups.flatMap { (artistId, songs) ->
             songs.map { trackIdOf(it) to artistId }
         }.toMap()
@@ -205,7 +204,7 @@ object SimilarityEngine {
                 }
                 SimilarArtistResult(
                     artistId = artistId,
-                    name = songs.first().artist.ifBlank { "Artist $artistId" },
+                    name = songs.first().artist,
                     songs = songs,
                     reason = reason,
                     score = total,
@@ -237,7 +236,6 @@ object SimilarityEngine {
             .filter { it.albumId > 0L }
             .groupBy { it.albumId }
         val seedSongs = groups[seedAlbumId] ?: return emptyList()
-        val seedTitle = seedSongs.first().album.ifBlank { "Album $seedAlbumId" }
         val seedArtist = seedSongs.first().albumArtist.ifBlank { seedSongs.first().artist }
         val trackToAlbum = groups.flatMap { (albumId, songs) ->
             songs.map { trackIdOf(it) to albumId }
@@ -276,7 +274,7 @@ object SimilarityEngine {
                 }
                 SimilarAlbumResult(
                     albumId = albumId,
-                    title = first.album.ifBlank { "Album $albumId" },
+                    title = first.album,
                     artist = first.albumArtist.ifBlank { first.artist },
                     songs = songs,
                     reason = reason,

@@ -30,7 +30,8 @@ class PermissionLauncher(
     private val permissionList = listOf(
         Permission.ReadMedia,
         Permission.ReadVideo,
-        Permission.Notification
+        Permission.Notification,
+        Permission.LocalNetwork
     )
 
     private val requestPermissionLauncher by lazy {
@@ -46,6 +47,7 @@ class PermissionLauncher(
     private val isAudioGrantedState = mutableStateOf(false)
     private val isVideoGrantedState = mutableStateOf(false)
     private val isNotificationGrantedState = mutableStateOf(false)
+    private val isLocalNetworkGrantedState = mutableStateOf(false)
 
     val delegate by lazy {
         Delegate(this)
@@ -116,6 +118,7 @@ class PermissionLauncher(
         isAudioGrantedState.value = Permission.ReadMedia.isGranted(state)
         isVideoGrantedState.value = Permission.ReadVideo.isGranted(state)
         isNotificationGrantedState.value = Permission.Notification.isGranted(state)
+        isLocalNetworkGrantedState.value = Permission.LocalNetwork.isGranted(state)
         onResultCallback(state)
     }
 
@@ -146,6 +149,11 @@ class PermissionLauncher(
         val isNotificationGranted: State<Boolean>
             get() {
                 return launcher?.isNotificationGrantedState ?: mutableStateOf(false)
+            }
+
+        val isLocalNetworkGranted: State<Boolean>
+            get() {
+                return launcher?.isLocalNetworkGrantedState ?: mutableStateOf(false)
             }
 
         fun launch() {
@@ -298,6 +306,17 @@ class PermissionLauncher(
                 }
             }
 
+        }
+
+        object LocalNetwork : Permission(minSdkVersion = Build.VERSION_CODES.BAKLAVA + 1) {
+            override val key: String
+                get() = Manifest.permission.ACCESS_LOCAL_NETWORK
+
+            override val labelRes: Int
+                get() = R.string.title_permission_local_network
+
+            override val explanationRes: Int
+                get() = R.string.info_permission_local_network_explanation
         }
 
     }

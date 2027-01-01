@@ -15,6 +15,7 @@ import com.lollipop.auditory.library.PlayCounterRepository
 import com.lollipop.auditory.library.PlayHistoryRepository
 import com.lollipop.auditory.library.PlaybackCatalog
 import com.lollipop.auditory.library.PlaylistRepository
+import com.lollipop.auditory.output.network.CastStore
 import com.lollipop.auditory.player.state.PlaybackStateStore
 import com.lollipop.auditory.state.AudioRepository
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,7 @@ object AppContainer {
             val settings = SettingsStore(appContext)
             val playbackState = PlaybackStateStore()
             val catalog = PlaybackCatalog(appContext, playbackState)
+            val castStore = CastStore()
             val container = Container(
                 database = database,
                 settings = settings,
@@ -53,6 +55,7 @@ object AppContainer {
                 favoriteRepository = RoomFavoriteRepository(database),
                 playbackState = playbackState,
                 catalog = catalog,
+                castStore = castStore,
             )
             instance = container
             catalog.start(appScope)
@@ -76,6 +79,7 @@ object AppContainer {
         val favoriteRepository: FavoriteRepository,
         val playbackState: PlaybackStateStore,
         val catalog: PlaybackCatalog,
+        val castStore: CastStore,
     )
 
 }

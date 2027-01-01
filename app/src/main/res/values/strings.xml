@@ -264,6 +264,82 @@
     <string name="similar_reason_similar_format">时长与格式接近</string>
     <string name="similar_reason_same_artist_album">同歌手的其他专辑</string>
     <string name="similar_loading">正在查找相似内容…</string>
+
+    <!-- 输出模式与网络投送 -->
+    <string name="output_mode_standard_title">标准系统输出</string>
+    <string name="output_mode_standard_summary">系统默认输出通路，兼容全部设备。</string>
+    <string name="output_mode_standard_features">通过 Android 系统音频栈与 Media3 ExoPlayer 输出。\n特性：兼容蓝牙、有线耳机、内置扬声器与 USB 默认通路，支持系统音量与应用内音量。\n限制：音频经过系统混音与重采样，不构成比特完美直通。</string>
+    <string name="output_mode_bit_perfect_title">系统原生直通（BIT_PERFECT）</string>
+    <string name="output_mode_bit_perfect_summary">Android 14 及以上且连接支持直通的 USB 音频设备时可用。</string>
+    <string name="output_mode_bit_perfect_features">使用 Android 14（API 34）及以上提供的系统偏好混音属性。\n特性：在设备声明支持 BIT_PERFECT 且曲目采样率与格式匹配时，数据不经系统混音、音量缩放与音效处理直接送往 USB 设备。\n限制：仅支持 USB 音频设备；仅 Android 14 及以上系统；需要音频输出编码、声道与采样率匹配；启用时由硬件控制音量，应用内音效与变速不可用，并与音频卸载互斥；不满足条件或设备断开时自动回退标准系统输出。</string>
+    <string name="output_mode_offload_title">音频卸载</string>
+    <string name="output_mode_offload_summary">由硬件解码降低功耗，不等于比特完美直通。</string>
+    <string name="output_mode_offload_features">通过 Media3 音频卸载偏好请求硬件承担解码。\n特性：兼容设备上可减少 CPU 占用与耗电，支持无缝切换约束。\n限制：不保证绕过系统混音与重采样，不构成比特完美直通；系统原生直通生效期间强制关闭音频卸载。</string>
+    <string name="output_mode_network_title">网络输出（DLNA/UPnP）</string>
+    <string name="output_mode_network_summary">投送至同一局域网内的 DLNA 媒体渲染器。</string>
+    <string name="output_mode_network_features">手机作为控制点并通过本机 HTTP 媒体服务向 DLNA/UPnP 媒体渲染器提供音频流。\n特性：支持局域网设备发现、播放、暂停、停止、音量、进度跳转、封面与队列推进；支持源格式直传与 WAV/LPCM 转码兼容。\n限制：需要与渲染器处于同一局域网并授予本地网络访问能力；需要保活前台服务与网络锁；音质与格式受渲染器协议支持与无线链路影响，不构成比特完美直通；仅支持本地曲目来源。</string>
+    <string name="output_actual_status_title">实际输出状态</string>
+    <string name="output_actual_route_standard">标准系统输出</string>
+    <string name="output_actual_route_bit_perfect">系统原生直通</string>
+    <string name="output_actual_route_network">网络输出</string>
+    <string name="output_actual_bit_perfect_enabled">直通已生效：%1$s · %2$d Hz · %3$d bit</string>
+    <string name="output_actual_standard_status">标准输出（经系统混音）</string>
+    <string name="output_actual_idle">当前无活动输出</string>
+    <string name="output_actual_error">直通未生效：%1$s</string>
+    <string name="output_connection_discovering">正在搜索</string>
+    <string name="output_connection_connecting">正在连接</string>
+    <string name="output_connection_connected">已连接</string>
+    <string name="output_connection_streaming">正在播放</string>
+    <string name="output_connection_paused">已暂停</string>
+    <string name="output_connection_error">失败</string>
+    <string name="output_error_unsupported_route">当前系统或设备不支持该输出模式</string>
+    <string name="output_error_device_unavailable">输出设备不可用或已断开</string>
+    <string name="output_error_format_unsupported">当前曲目格式无法匹配该输出模式</string>
+    <string name="output_error_bit_perfect_rejected">系统拒绝设置偏好混音属性</string>
+    <string name="output_error_bit_perfect_revoked">系统回收偏好混音属性</string>
+    <string name="output_error_offload_unavailable">设备不支持音频卸载</string>
+    <string name="output_error_network_permission_denied">未获得本地网络访问权限</string>
+    <string name="output_error_discovery_timeout">未发现可用设备</string>
+    <string name="output_error_renderer_rejected">渲染器拒绝媒体地址或协议</string>
+    <string name="output_error_renderer_lost">网络渲染器断开或超时</string>
+    <string name="output_error_stream_server_failed">本机媒体服务启动失败</string>
+    <string name="output_error_transcode_failed">音频转码失败</string>
+    <string name="output_error_focus_lost">音频焦点被其他应用占用</string>
+    <string name="output_error_unknown">未知错误</string>
+    <string name="settings_cast_title">网络输出（DLNA/UPnP）</string>
+    <string name="settings_cast_summary">搜索并投送至同一局域网内的 DLNA 媒体渲染器</string>
+    <string name="cast_page_title">网络输出</string>
+    <string name="cast_discover">搜索设备</string>
+    <string name="cast_rediscover">重新搜索</string>
+    <string name="cast_discovering">正在搜索局域网内的媒体渲染器…</string>
+    <string name="cast_no_devices">未发现可用的 DLNA 媒体渲染器，请确认设备与手机连接到同一局域网后重试。</string>
+    <string name="cast_select_action">投送</string>
+    <string name="cast_stop_action">停止投送</string>
+    <string name="cast_current_renderer">当前投送设备：%1$s</string>
+    <string name="cast_state_connecting">正在连接设备…</string>
+    <string name="cast_state_connected">已连接，等待播放</string>
+    <string name="cast_state_streaming">正在投送播放</string>
+    <string name="cast_state_paused">已暂停投送</string>
+    <string name="cast_state_error">投送失败</string>
+    <string name="cast_format_label">传输格式：%1$s</string>
+    <string name="cast_volume_title">远端音量</string>
+    <string name="cast_hint">投送期间本机保持静音，播放队列与控制由本机管理；投送依赖局域网与渲染器能力，不构成比特完美直通。</string>
+    <string name="cast_discovery_failed">搜索失败，请检查网络连接后重试。</string>
+    <string name="cast_protocol_count">声明支持 %1$d 种传输格式</string>
+
+    <string name="output_info_entry_title">输出模式说明</string>
+    <string name="output_info_entry_summary">查看各输出模式的特性与限制</string>
+    <string name="output_info_page_title">输出模式说明</string>
+    <string name="cast_searching_action">搜索中</string>
+    <string name="cast_renderer_detail">%1$s · %2$s</string>
+    <string name="output_actual_network_status">网络输出 · %1$s</string>
+    <string name="output_encoding_pcm16">PCM 16-bit</string>
+    <string name="title_permission_local_network">本地网络权限</string>
+    <string name="info_permission_local_network_explanation">在 Android 17 及以上版本中，投送与搜索 DLNA 媒体渲染器需要本地网络访问权限。\n若未授予此权限，网络输出功能无法发现设备或发送控制请求。</string>
+    <string name="cast_local_network_permission_required">需要授予本地网络访问权限后才能搜索与投送 DLNA 设备。</string>
+    <string name="cast_request_local_permission">授予本地网络权限</string>
 </resources>
+
+
 
 

@@ -264,6 +264,82 @@
     <string name="similar_reason_similar_format">Similar duration and format</string>
     <string name="similar_reason_same_artist_album">Other albums by the same artist</string>
     <string name="similar_loading">Finding similar content…</string>
+
+    <!-- Output modes and network casting -->
+    <string name="output_mode_standard_title">Standard system output</string>
+    <string name="output_mode_standard_summary">Default system path compatible with all devices.</string>
+    <string name="output_mode_standard_features">Outputs through the Android audio stack and Media3 ExoPlayer.\nFeatures: compatible with Bluetooth, wired headphones, built-in speakers and default USB routing; supports system and in-app volume.\nLimits: audio passes through system mixing and resampling; not bit-perfect.</string>
+    <string name="output_mode_bit_perfect_title">System bit-perfect (BIT_PERFECT)</string>
+    <string name="output_mode_bit_perfect_summary">Available on Android 14+ with a USB audio device that declares bit-perfect support.</string>
+    <string name="output_mode_bit_perfect_features">Uses preferred mixer attributes provided by Android 14 (API 34) and above.\nFeatures: when the USB device declares BIT_PERFECT and the track format and sample rate match, audio bypasses system mixing, volume scaling and audio effects.\nLimits: USB audio devices only; Android 14 or above only; output encoding, channels and sample rate must match; hardware volume is used and in-app effects or speed changes are unavailable; mutually exclusive with audio offload; automatically falls back to standard output when conditions are not met or the device disconnects.</string>
+    <string name="output_mode_offload_title">Audio offload</string>
+    <string name="output_mode_offload_summary">Hardware decoding for lower power use; not bit-perfect.</string>
+    <string name="output_mode_offload_features">Requests hardware decoding through Media3 audio offload preferences.\nFeatures: reduces CPU usage and power consumption on compatible devices; supports gapless constraints.\nLimits: does not guarantee bypassing system mixing or resampling and is not bit-perfect; disabled while system bit-perfect is active.</string>
+    <string name="output_mode_network_title">Network output (DLNA/UPnP)</string>
+    <string name="output_mode_network_summary">Casts to a DLNA media renderer on the same local network.</string>
+    <string name="output_mode_network_features">The phone acts as a control point and provides audio through a local HTTP media server to a DLNA/UPnP media renderer.\nFeatures: local network discovery, play, pause, stop, volume, seek, cover art and queue advance; direct format streaming with WAV/LPCM transcoding fallback.\nLimits: requires the renderer on the same local network and local network access authorization; keeps a foreground service and network locks; quality and formats depend on the renderer and wireless link and are not bit-perfect; local tracks only.</string>
+    <string name="output_actual_status_title">Actual output status</string>
+    <string name="output_actual_route_standard">Standard system output</string>
+    <string name="output_actual_route_bit_perfect">System bit-perfect</string>
+    <string name="output_actual_route_network">Network output</string>
+    <string name="output_actual_bit_perfect_enabled">Bit-perfect active: %1$s · %2$d Hz · %3$d bit</string>
+    <string name="output_actual_standard_status">Standard output (system mixer)</string>
+    <string name="output_actual_idle">No active output</string>
+    <string name="output_actual_error">Bit-perfect inactive: %1$s</string>
+    <string name="output_connection_discovering">Discovering</string>
+    <string name="output_connection_connecting">Connecting</string>
+    <string name="output_connection_connected">Connected</string>
+    <string name="output_connection_streaming">Streaming</string>
+    <string name="output_connection_paused">Paused</string>
+    <string name="output_connection_error">Failed</string>
+    <string name="output_error_unsupported_route">This output mode is not supported on the current system or device</string>
+    <string name="output_error_device_unavailable">Output device unavailable or disconnected</string>
+    <string name="output_error_format_unsupported">Current track format cannot match this output mode</string>
+    <string name="output_error_bit_perfect_rejected">System rejected preferred mixer attributes</string>
+    <string name="output_error_bit_perfect_revoked">System revoked preferred mixer attributes</string>
+    <string name="output_error_offload_unavailable">Audio offload is not supported by this device</string>
+    <string name="output_error_network_permission_denied">Local network access permission not granted</string>
+    <string name="output_error_discovery_timeout">No available device found</string>
+    <string name="output_error_renderer_rejected">Renderer rejected media URI or protocol</string>
+    <string name="output_error_renderer_lost">Renderer disconnected or timed out</string>
+    <string name="output_error_stream_server_failed">Local media server failed to start</string>
+    <string name="output_error_transcode_failed">Audio transcoding failed</string>
+    <string name="output_error_focus_lost">Audio focus taken by another app</string>
+    <string name="output_error_unknown">Unknown error</string>
+    <string name="settings_cast_title">Network output (DLNA/UPnP)</string>
+    <string name="settings_cast_summary">Discover and cast to a DLNA media renderer on the same local network</string>
+    <string name="cast_page_title">Network output</string>
+    <string name="cast_discover">Search devices</string>
+    <string name="cast_rediscover">Search again</string>
+    <string name="cast_discovering">Searching for media renderers on the local network…</string>
+    <string name="cast_no_devices">No DLNA media renderer found. Make sure the device is on the same local network and try again.</string>
+    <string name="cast_select_action">Cast</string>
+    <string name="cast_stop_action">Stop casting</string>
+    <string name="cast_current_renderer">Casting to: %1$s</string>
+    <string name="cast_state_connecting">Connecting to device…</string>
+    <string name="cast_state_connected">Connected, waiting for playback</string>
+    <string name="cast_state_streaming">Casting playback</string>
+    <string name="cast_state_paused">Casting paused</string>
+    <string name="cast_state_error">Casting failed</string>
+    <string name="cast_format_label">Stream format: %1$s</string>
+    <string name="cast_volume_title">Remote volume</string>
+    <string name="cast_hint">Local output stays muted while casting; the queue and controls remain on the phone. Casting depends on the local network and renderer capabilities and is not bit-perfect.</string>
+    <string name="cast_discovery_failed">Discovery failed. Check the network connection and try again.</string>
+    <string name="cast_protocol_count">%1$d transport formats declared</string>
+
+    <string name="output_info_entry_title">Output mode details</string>
+    <string name="output_info_entry_summary">View features and limits of each output mode</string>
+    <string name="output_info_page_title">Output modes</string>
+    <string name="cast_searching_action">Searching</string>
+    <string name="cast_renderer_detail">%1$s · %2$s</string>
+    <string name="output_actual_network_status">Network output · %1$s</string>
+    <string name="output_encoding_pcm16">PCM 16-bit</string>
+    <string name="title_permission_local_network">Local network permission</string>
+    <string name="info_permission_local_network_explanation">On Android 17 and above, discovering and casting to DLNA media renderers requires local network access.\nWithout this permission, network output cannot find devices or send control requests.</string>
+    <string name="cast_local_network_permission_required">Local network access permission is required to search for and cast to DLNA devices.</string>
+    <string name="cast_request_local_permission">Grant local network permission</string>
 </resources>
+
+
 
 

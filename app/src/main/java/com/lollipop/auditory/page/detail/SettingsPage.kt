@@ -53,6 +53,10 @@ import com.lollipop.auditory.library.asTrack
 import com.lollipop.auditory.model.LocalAudioViewModel
 import com.lollipop.auditory.player.audio.AudioOutputInfo
 import com.lollipop.auditory.player.audio.LocalAudioOutputMonitor
+import com.lollipop.auditory.output.OutputConnectionState
+import com.lollipop.auditory.output.OutputErrorCode
+import com.lollipop.auditory.output.OutputRouteKind
+import com.lollipop.auditory.output.OutputStatus
 import com.lollipop.auditory.player.state.LocalPlayerController
 import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.router.AppRoute
@@ -134,6 +138,8 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
         .collectAsStateWithLifecycle(SettingsStore.Defaults.FILTER_SHORT_AUDIO)
     val lyricsTreeUri by settings.lyricsTreeUri
         .collectAsStateWithLifecycle(SettingsStore.Defaults.LYRICS_TREE_URI)
+    val outputStatus by AppContainer.get().playbackState.outputStatus
+        .collectAsStateWithLifecycle(OutputStatus())
     val context = LocalContext.current
     val lyricsFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -250,17 +256,12 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
             }
             item {
                 val trackRate = currentTrackSampleRate
-                val matched = trackRate > 0 && outputInfo.preferredMixerRates.contains(trackRate)
-                val status = when {
+                val deviceStatus = when {
                     trackRate <= 0 -> stringResource(R.string.output_status_unknown_rate)
-                    outputInfo.bitPerfectSupported && matched -> stringResource(
-                        R.string.output_status_bit_perfect,
-                        trackRate / 1000,
-                    )
-                    outputInfo.bitPerfectSupported -> stringResource(
-                        R.string.output_status_bit_perfect_resample,
-                        trackRate / 1000,
-                    )
+                    outputInfo.bitPerfectSupported && outputInfo.preferredMixerRates.contains(trackRate) ->
+                        stringResource(R.string.output_status_bit_perfect, trackRate / 1000)
+                    outputInfo.bitPerfectSupported ->
+                        stringResource(R.string.output_status_bit_perfect_resample, trackRate / 1000)
                     else -> stringResource(R.string.output_status_system_mix, trackRate / 1000)
                 }
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
@@ -273,7 +274,21 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = status,
+                        text = deviceStatus,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.output_actual_status_title),
+                        fontFamily = NotoVariableFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = outputActualText(outputStatus, bitPerfectEnabled),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -308,6 +323,18 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                         controller.send(PlayerCommand.SetBitPerfectEnabled(enabled))
                         AppContainer.appScope.launch { settings.setBitPerfectEnabled(enabled) }
                     },
+                )
+                PreferencesDivider()
+                PreferencesIntent(
+                    name = stringResource(R.string.settings_cast_title),
+                    summary = stringResource(R.string.settings_cast_summary),
+                    onClick = { navController.navigate(AppRoute.CAST) },
+                )
+                PreferencesDivider()
+                PreferencesIntent(
+                    name = stringResource(R.string.output_info_entry_title),
+                    summary = stringResource(R.string.output_info_entry_summary),
+                    onClick = { navController.navigate(AppRoute.OUTPUT_INFO) },
                 )
             }
 
@@ -456,6 +483,48 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                     summary = stringResource(R.string.settings_about_summary),
                     onClick = { navController.navigate(AppRoute.ABOUT) },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun outputActualText(status: OutputStatus, bitPerfectEnabled: Boolean): String {
+    return when (status.route) {
+        OutputRouteKind.NETWORK -> {
+            val stateRes = when (status.connectionState) {
+                OutputConnectionState.DISCOVERING -> R.string.output_connection_discovering
+                OutputConnectionState.CONNECTING -> R.string.output_connection_connecting
+                OutputConnectionState.CONNECTED -> R.string.output_connection_connected
+                OutputConnectionState.STREAMING -> R.string.output_connection_streaming
+                OutputConnectionState.PAUSED -> R.string.output_connection_paused
+                OutputConnectionState.ERROR -> R.string.output_connection_error
+                else -> R.string.output_connection_connected
+            }
+            stringResource(R.string.output_actual_network_status, stringResource(stateRes))
+        }
+        OutputRouteKind.BIT_PERFECT -> {
+            if (status.bitPerfectActive) {
+                val format = status.negotiatedFormat
+                stringResource(
+                    R.string.output_actual_bit_perfect_enabled,
+                    format?.encoding ?: stringResource(R.string.output_encoding_pcm16),
+                    format?.sampleRate ?: status.actualSampleRate,
+                    format?.bitDepth ?: status.actualBitDepth,
+                )
+            } else {
+                stringResource(
+                    R.string.output_actual_error,
+                    stringResource(outputErrorRes(status.errorCode ?: OutputErrorCode.UNKNOWN)),
+                )
+            }
+        }
+        else -> {
+            val code = status.errorCode
+            if (bitPerfectEnabled && code != null) {
+                stringResource(R.string.output_actual_error, stringResource(outputErrorRes(code)))
+            } else {
+                stringResource(R.string.output_actual_standard_status)
             }
         }
     }

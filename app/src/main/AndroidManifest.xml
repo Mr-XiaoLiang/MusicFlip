@@ -12,6 +12,11 @@
     <!-- 2. Android 14 (API 34) 新增的媒体播放专属前台服务权限（必须声明） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
 
     <application
@@ -21,7 +26,8 @@
         android:supportsRtl="true"
         android:name=".LApplication"
         android:appCategory="audio"
-        android:theme="@style/Theme.MediaFlow" >
+        android:theme="@style/Theme.MediaFlow"
+        android:usesCleartextTraffic="true">
 
         <!--   小米 Mix Flip 的外屏显示属性支持     -->
         <property

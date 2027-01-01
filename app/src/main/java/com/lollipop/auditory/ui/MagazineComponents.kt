@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lollipop.auditory.R
 import com.lollipop.auditory.data.CoverRepository
+import com.lollipop.auditory.library.AudioQualityTier
 import com.lollipop.auditory.library.Track
 import com.lollipop.auditory.ui.MonetColor.getOnColor
 
@@ -341,6 +342,9 @@ private fun TextCoverCard(
     val colors = MonetColor.generateMonetColors(null, item.seed, isDark)
     val bgColor = colors.primaryColor
     val hasCover = cover != null
+    val qualityTier = remember(item.track) {
+        item.track?.let(AudioQualityTier::of) ?: AudioQualityTier.STANDARD
+    }
     val contentColor = if (hasCover) (if (isDark) Color(0xFFD2CEC6) else Color(0xFFF6F3EC)) else bgColor.getOnColor()
 
     Box(
@@ -377,6 +381,14 @@ private fun TextCoverCard(
                             1f to Color.Black.copy(alpha = 0.58f),
                         )
                     ),
+            )
+        }
+        if (!hasCover && !item.isAddAction) {
+            CoverArtPattern(
+                tier = qualityTier,
+                baseColor = bgColor,
+                accentColor = colors.secondaryColor,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         // 右上角：普通卡片为大标题，添加卡片为绘制加号图标
@@ -455,6 +467,7 @@ fun MetroSongTile(
     val colors = MonetColor.generateMonetColors(null, track.colorHash, isDark)
     val bgColor = colors.primaryColor
     val hasCover = cover != null
+    val qualityTier = remember(track) { AudioQualityTier.of(track) }
     val contentColor = if (hasCover) (if (isDark) Color(0xFFD2CEC6) else Color(0xFFF6F3EC)) else bgColor.getOnColor()
     Box(
         modifier = modifier
@@ -491,6 +504,14 @@ fun MetroSongTile(
                             1f to Color.Black.copy(alpha = 0.68f),
                         )
                     ),
+            )
+        }
+        if (!hasCover) {
+            CoverArtPattern(
+                tier = qualityTier,
+                baseColor = bgColor,
+                accentColor = colors.secondaryColor,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         if (!badge.isNullOrBlank()) {

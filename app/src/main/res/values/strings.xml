@@ -380,6 +380,27 @@
     <string name="info_permission_local_network_explanation">在 Android 17 及以上版本中，投送与搜索 DLNA 媒体渲染器需要本地网络访问权限。\n若未授予此权限，网络输出功能无法发现设备或发送控制请求。</string>
     <string name="cast_local_network_permission_required">需要授予本地网络访问权限后才能搜索与投送 DLNA 设备。</string>
     <string name="cast_request_local_permission">授予本地网络权限</string>
+
+    <!-- 封面图形图鉴 -->
+    <string name="cover_guide_entry_title">封面图形图鉴</string>
+    <string name="cover_guide_entry_summary">查看无封面歌曲的几何图形与音质对应关系</string>
+    <string name="cover_guide_page_title">封面图形图鉴</string>
+    <string name="cover_guide_intro">没有封面的本地歌曲按音质等级显示对应的矢量几何线条图案。图案以卡片底色的邻近色绘制，仅用于区分音源规格，不代表实际输出音质或直通状态。</string>
+    <string name="cover_tier_master_title">母带级</string>
+    <string name="cover_tier_master_spec">DSD（DSF/DFF）或采样率不低于 192 kHz</string>
+    <string name="cover_tier_master_features">采用 1-bit 调制或极高采样率，保留完整的瞬态、动态与高频细节。对解码与输出通路要求最高，需设备与系统支持对应规格并满足直通条件后，方可发挥完整规格优势。</string>
+    <string name="cover_tier_hi_res_title">高解析无损</string>
+    <string name="cover_tier_hi_res_spec">FLAC、WAV、APE、ALAC 等无损格式，且位深达到 24-bit 或采样率高于 48 kHz</string>
+    <string name="cover_tier_hi_res_features">未经有损压缩，位深与采样率高于 CD 标准，具备更大的动态范围与高频延伸。系统混音与重采样可能降低实际输出规格，是否保持原规格取决于当前输出通路。</string>
+    <string name="cover_tier_cd_title">CD 级无损</string>
+    <string name="cover_tier_cd_spec">16-bit / 44.1–48 kHz 无损格式（含 CD 抓轨的 FLAC、WAV、APE），约 1411 kbps</string>
+    <string name="cover_tier_cd_features">以 44.1 kHz 采样、16-bit 量化，完整保留 CD 音源信息，理论动态范围约 96 dB。属于无损基准规格，文件体积约为同内容有损格式的数倍。</string>
+    <string name="cover_tier_high_lossy_title">高码率有损</string>
+    <string name="cover_tier_high_lossy_spec">MP3 256 kbps 及以上、AAC 256 kbps 及以上等有损格式</string>
+    <string name="cover_tier_high_lossy_features">通过感知编码去除人耳不易察觉的音频信息；较高码率下听感接近无损，文件体积明显更小，适用于存储空间有限或无线传输场景。</string>
+    <string name="cover_tier_standard_title">标准有损或未识别</string>
+    <string name="cover_tier_standard_spec">低于 256 kbps 的有损格式，或元数据不足以判断规格的曲目</string>
+    <string name="cover_tier_standard_features">压缩程度更高时，高频延伸与微弱细节可能有所衰减；元数据缺失时仅按标准类别显示，不推断为无损。补齐标签或重新扫描曲库后可重新判定。</string>
 </resources>
 
 

@@ -462,6 +462,12 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                     summary = stringResource(R.string.output_info_entry_summary),
                     onClick = { navController.navigate(AppRoute.OUTPUT_INFO) },
                 )
+                PreferencesDivider()
+                PreferencesIntent(
+                    name = stringResource(R.string.cover_guide_entry_title),
+                    summary = stringResource(R.string.cover_guide_entry_summary),
+                    onClick = { navController.navigate(AppRoute.COVER_GUIDE) },
+                )
             }
 
             item {

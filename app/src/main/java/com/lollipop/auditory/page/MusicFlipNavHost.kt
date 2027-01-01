@@ -25,6 +25,7 @@ import com.lollipop.auditory.page.detail.SearchDetail
 import com.lollipop.auditory.page.detail.SettingsDetail
 import com.lollipop.auditory.page.detail.SimilarDetail
 import com.lollipop.auditory.page.detail.CastDetail
+import com.lollipop.auditory.page.detail.CoverArtGuideDetail
 import com.lollipop.auditory.page.detail.OutputInfoDetail
 import com.lollipop.auditory.page.PermissionPage
 import com.lollipop.auditory.page.detail.SongsDetail
@@ -143,6 +144,11 @@ fun MusicFlipNavHost(
         composable(AppRoute.OUTPUT_INFO) {
             PaperPage {
                 OutputInfoDetail(innerPadding = innerPadding, navController = navController)
+            }
+        }
+        composable(AppRoute.COVER_GUIDE) {
+            PaperPage {
+                CoverArtGuideDetail(innerPadding = innerPadding, navController = navController)
             }
         }
         composable(AppRoute.PERMISSIONS) {

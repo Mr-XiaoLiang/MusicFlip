@@ -12,6 +12,7 @@ object AppRoute {
     const val PERMISSIONS = "permissions"
     const val CAST = "cast"
     const val OUTPUT_INFO = "output_info"
+    const val COVER_GUIDE = "cover_guide"
     const val PLAYLISTS = "playlists"
     const val PLAYLIST = "playlist/{playlistId}"
     const val FAVORITES = "favorites"

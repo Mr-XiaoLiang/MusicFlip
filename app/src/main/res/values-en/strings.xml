@@ -380,6 +380,27 @@
     <string name="info_permission_local_network_explanation">On Android 17 and above, discovering and casting to DLNA media renderers requires local network access.\nWithout this permission, network output cannot find devices or send control requests.</string>
     <string name="cast_local_network_permission_required">Local network access permission is required to search for and cast to DLNA devices.</string>
     <string name="cast_request_local_permission">Grant local network permission</string>
+
+    <!-- Cover art graphic guide -->
+    <string name="cover_guide_entry_title">Cover graphic guide</string>
+    <string name="cover_guide_entry_summary">View geometric patterns and their corresponding audio quality</string>
+    <string name="cover_guide_page_title">Cover graphic guide</string>
+    <string name="cover_guide_intro">Local songs without cover art display vector geometric line patterns according to their audio quality tier. Patterns are drawn in an adjacent tone of the card background and serve only to distinguish source specifications; they do not indicate actual output quality or bit-perfect status.</string>
+    <string name="cover_tier_master_title">Master quality</string>
+    <string name="cover_tier_master_spec">DSD (DSF/DFF) or sample rate of at least 192 kHz</string>
+    <string name="cover_tier_master_features">Uses 1-bit modulation or very high sample rates to preserve transient response, dynamic range and high-frequency detail. This tier places the highest demand on decoding and output: the full specification is realized only when the device and system support it and bit-perfect conditions are met.</string>
+    <string name="cover_tier_hi_res_title">Hi-Res lossless</string>
+    <string name="cover_tier_hi_res_spec">Lossless formats such as FLAC, WAV, APE and ALAC with 24-bit depth or a sample rate above 48 kHz</string>
+    <string name="cover_tier_hi_res_features">Free of lossy compression, with greater bit depth and sample rate than the CD standard, providing wider dynamic range and high-frequency extension. System mixing and resampling may reduce the effective output specification; preserving the original specification depends on the active output route.</string>
+    <string name="cover_tier_cd_title">CD-quality lossless</string>
+    <string name="cover_tier_cd_spec">16-bit / 44.1–48 kHz lossless formats (including FLAC, WAV and APE ripped from CD), about 1411 kbps</string>
+    <string name="cover_tier_cd_features">Sampled at 44.1 kHz and quantized at 16-bit, retaining the complete information of a CD source with a theoretical dynamic range of about 96 dB. It is the baseline lossless specification and takes several times the storage of equivalent lossy content.</string>
+    <string name="cover_tier_high_lossy_title">High-bitrate lossy</string>
+    <string name="cover_tier_high_lossy_spec">Lossy formats at 256 kbps or above, such as MP3 and AAC</string>
+    <string name="cover_tier_high_lossy_features">Uses perceptual coding to remove audio information that is difficult for the ear to perceive. At higher bitrates the listening result approaches lossless while the file size is substantially smaller, suited to limited storage or wireless transfer.</string>
+    <string name="cover_tier_standard_title">Standard lossy or unrecognized</string>
+    <string name="cover_tier_standard_spec">Lossy formats below 256 kbps, or tracks whose metadata is insufficient to determine the specification</string>
+    <string name="cover_tier_standard_features">With stronger compression, high-frequency extension and subtle detail may be reduced. When metadata is missing, the pattern remains neutral and does not assume a lossless source. Completing tags or rescanning the library allows reclassification.</string>
 </resources>
 
 

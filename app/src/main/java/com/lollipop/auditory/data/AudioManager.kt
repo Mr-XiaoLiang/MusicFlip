@@ -70,9 +70,8 @@ object AudioManager {
             val audioCursor = AudioCursor(cursor)
 
             while (cursor.moveToNext()) {
-                songList.add(
-                    AudioInfo(
-                        id = audioCursor.getId(),
+                val info = AudioInfo(
+                    id = audioCursor.getId(),
                         audioTitle = audioCursor.getTitle(),
                         artist = audioCursor.getArtist(),
                         artistId = audioCursor.getArtistId(),
@@ -97,8 +96,11 @@ object AudioManager {
                             folderName = audioCursor.getFolderName(),
                             path = audioCursor.getPath(),
                         ),
-                    )
                 )
+                val overridden = runCatching {
+                    com.lollipop.auditory.di.AppContainer.get().tagOverrides.apply(info)
+                }.getOrDefault(info)
+                songList.add(overridden)
             }
         }
         log.i("loadSync: songList=${songList.size}")

@@ -1,7 +1,11 @@
 package com.lollipop.auditory.page.detail
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +35,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +60,9 @@ import com.lollipop.auditory.tool.PermissionLauncher
 import com.lollipop.auditory.ui.MagazineMasthead
 import com.lollipop.auditory.ui.magazineGutter
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private const val METRO_VOLUME_SEGMENTS = 40
 
 @Composable
 fun CastDetail(
@@ -326,10 +337,9 @@ private fun CastStatusCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Slider(
-                value = state.volume.toFloat(),
-                onValueChange = { onVolumeChange(it.toInt()) },
-                valueRange = 0f..100f,
+            MetroVolumeSlider(
+                percent = state.volume,
+                onPercentChange = onVolumeChange,
                 modifier = Modifier.weight(1f),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -357,9 +367,73 @@ private fun CastStatusCard(
     }
 }
 
+/** 与整体直角视觉语言一致的分段音量滑杆：无圆角裁切，支持点按与横向拖动。 */
 @Composable
-private fun castConnectionText(state: OutputConnectionState): String = when (state) {
-    OutputConnectionState.DISCOVERING -> stringResource(R.string.output_connection_discovering)
+private fun MetroVolumeSlider(
+    percent: Int,
+    onPercentChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeColor = MaterialTheme.colorScheme.onSurface
+    val inactiveColor = activeColor.copy(alpha = 0.28f)
+    val gapPx = with(LocalDensity.current) { 3.dp.toPx() }
+    val activeHeightPx = with(LocalDensity.current) { 8.dp.toPx() }
+    val inactiveHeightPx = with(LocalDensity.current) { 4.dp.toPx() }
+    var dragValue by remember { mutableIntStateOf(-1) }
+
+    fun valueAt(x: Float, width: Float): Int {
+        if (width <= 0f) return 0
+        return ((x / width).coerceIn(0f, 1f) * 100f).roundToInt().coerceIn(0, 100)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onPercentChange(valueAt(offset.x, size.width.toFloat()))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        dragValue = valueAt(offset.x, size.width.toFloat())
+                        onPercentChange(dragValue)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        dragValue = valueAt(change.position.x, size.width.toFloat())
+                        onPercentChange(dragValue)
+                    },
+                    onDragEnd = { dragValue = -1 },
+                    onDragCancel = { dragValue = -1 },
+                )
+            },
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val segments = METRO_VOLUME_SEGMENTS
+            val segmentWidth = (size.width - gapPx * (segments - 1)) / segments
+            val activeCount = ((dragValue.takeIf { it >= 0 } ?: percent).toFloat() / 100f * segments)
+                .roundToInt()
+                .coerceIn(0, segments)
+            val centerY = size.height / 2f
+            for (i in 0 until segments) {
+                val left = i * (segmentWidth + gapPx)
+                val isActive = i < activeCount
+                val h = if (isActive) activeHeightPx else inactiveHeightPx
+                drawRect(
+                    color = if (isActive) activeColor else inactiveColor,
+                    topLeft = Offset(left, centerY - h / 2f),
+                    size = Size(segmentWidth, h),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun castConnectionText(state: OutputConnectionState): String = when (state) {    OutputConnectionState.DISCOVERING -> stringResource(R.string.output_connection_discovering)
     OutputConnectionState.CONNECTING -> stringResource(R.string.cast_state_connecting)
     OutputConnectionState.CONNECTED -> stringResource(R.string.cast_state_connected)
     OutputConnectionState.PAUSED -> stringResource(R.string.cast_state_paused)

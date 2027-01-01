@@ -223,6 +223,31 @@ class AudioControllerDelegate(
                     Bundle().apply { putLong(PlayerCommands.ARG_END_AT, command.endAtMs) },
                 )
             }
+
+            is PlayerCommand.SetPlaybackSpeed -> {
+                mc.sendCustomCommand(
+                    PlayerCommands.SET_PLAYBACK_SPEED,
+                    Bundle().apply { putFloat(PlayerCommands.ARG_SPEED, command.speed) },
+                )
+            }
+
+            is PlayerCommand.SetSilenceSkipEnabled -> {
+                mc.sendCustomCommand(
+                    PlayerCommands.SET_SILENCE_SKIP,
+                    Bundle().apply { putBoolean(PlayerCommands.ARG_ENABLED, command.enabled) },
+                )
+            }
+
+            is PlayerCommand.SetVolumeNormalizationEnabled -> {
+                mc.sendCustomCommand(
+                    PlayerCommands.SET_VOLUME_NORMALIZATION,
+                    Bundle().apply { putBoolean(PlayerCommands.ARG_ENABLED, command.enabled) },
+                )
+            }
+
+            PlayerCommand.RefreshQueueMetadata -> {
+                mc.sendCustomCommand(PlayerCommands.REFRESH_QUEUE_METADATA, Bundle.EMPTY)
+            }
         }
     }
 

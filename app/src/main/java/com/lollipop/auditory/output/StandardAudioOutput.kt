@@ -2,6 +2,7 @@ package com.lollipop.auditory.output
 
 import android.content.Context
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.os.HandlerThread
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -15,8 +16,10 @@ import com.lollipop.auditory.audio.AudioEventObserver
 import com.lollipop.auditory.audio.AudioListener
 import com.lollipop.auditory.audio.AudioServiceHelper
 import com.lollipop.auditory.data.CoverRepository
+import com.lollipop.auditory.data.ReplayGainReader
 import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.PlayQueue
+import com.lollipop.auditory.library.ReplayGain
 import com.lollipop.auditory.library.Track
 import com.lollipop.common.tools.LLog.Companion.registerLog
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +39,11 @@ class StandardAudioOutput(
     fallbackReason: String? = null,
     private val resourceCoordinator: ResourceCoordinator? = null,
 ) : AudioOutput {
+
+    companion object {
+        const val MIN_PLAYBACK_SPEED = 0.5f
+        const val MAX_PLAYBACK_SPEED = 3.0f
+    }
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -64,6 +72,10 @@ class StandardAudioOutput(
     private var bitPerfectEnabled = false
     @Volatile
     private var localSilent = false
+    @Volatile
+    private var volumeNormalizationEnabled = false
+    @Volatile
+    private var currentGainDb: Float = 0f
     @Volatile
     private var currentTrack: Track? = null
     @Volatile
@@ -101,6 +113,7 @@ class StandardAudioOutput(
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 refreshArtwork(exoPlayer.currentMediaItemIndex)
                 applyBitPerfectForCurrentTrack()
+                applyGainForCurrentTrack()
                 notifyState()
             }
 
@@ -129,6 +142,8 @@ class StandardAudioOutput(
     override val currentPosition: Long get() = requestPosition()
 
     override val sessionPlayer: Player get() = exoPlayer
+
+    override val audioSessionId: Int get() = audioSession
 
     override val mediaItemCount: Int get() = exoPlayer.mediaItemCount
 
@@ -216,10 +231,59 @@ class StandardAudioOutput(
         publishStatus()
     }
 
+    override fun setPlaybackSpeed(speed: Float) {
+        if (exoPlayer.isReleased) return
+        exoPlayer.setPlaybackSpeed(speed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED))
+    }
+
+    override fun setSilenceSkippingEnabled(enabled: Boolean) {
+        if (exoPlayer.isReleased) return
+        exoPlayer.setSkipSilenceEnabled(enabled)
+    }
+
+    override fun setVolumeNormalizationEnabled(enabled: Boolean) {
+        volumeNormalizationEnabled = enabled
+        if (!enabled) {
+            currentGainDb = 0f
+            updateVolume()
+        } else {
+            applyGainForCurrentTrack()
+        }
+    }
+
+    /** 读取当前曲目的 Replay Gain 增益并换算为播放器音量；切换曲目与开关变化时触发。 */
+    private fun applyGainForCurrentTrack() {
+        if (!volumeNormalizationEnabled) return
+        val track = currentTrack ?: return
+        scope.launch {
+            val gain = ReplayGainReader.readGainDb(appContext, track) ?: 0f
+            if (currentTrack?.id != track.id) return@launch
+            if (currentGainDb != gain) {
+                currentGainDb = gain
+                updateVolume()
+            }
+        }
+    }
+
     override fun setLocalSilent(silent: Boolean) {
         localSilent = silent
         updateVolume()
     }
+
+    /** 首次访问时生成专用音频会话 ID 并绑定到播放器，供外部均衡器识别本应用的输出。 */
+    private val audioSession: Int
+        get() {
+            if (exoPlayer.isReleased) return 0
+            if (boundAudioSessionId == 0) {
+                val manager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val generated = manager.generateAudioSessionId() ?: return 0
+                boundAudioSessionId = generated
+                exoPlayer.setAudioSessionId(generated)
+            }
+            return boundAudioSessionId
+        }
+
+    private var boundAudioSessionId = 0
 
     override fun updateNetworkStatus(networkStatus: OutputStatus?) {
         networkOverride = networkStatus
@@ -228,7 +292,12 @@ class StandardAudioOutput(
 
     private fun updateVolume() {
         if (exoPlayer.isReleased) return
-        val volume = if (localSilent) 0f else if (bitPerfectController.isActive) 1f else 1f
+        // Bit-perfect 直通激活时保持 1.0 系数，避免破坏逐位输出
+        val volume = when {
+            localSilent -> 0f
+            bitPerfectController.isActive -> 1f
+            else -> ReplayGain.toLinear(currentGainDb)
+        }
         if (exoPlayer.volume != volume) exoPlayer.volume = volume
     }
 

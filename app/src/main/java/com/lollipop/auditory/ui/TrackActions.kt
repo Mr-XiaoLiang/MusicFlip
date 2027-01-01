@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.map
 import com.lollipop.auditory.R
+import com.lollipop.auditory.data.ExternalActions
+import com.lollipop.auditory.data.RingtoneResult
 import com.lollipop.auditory.data.store.TrackClickPolicy
 import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.MusicLibrary
@@ -43,6 +45,8 @@ class TrackInteractionState {
     var pendingMenu by mutableStateOf<Pair<Track, PlayQueue>?>(null)
         internal set
     var pendingAddToPlaylist by mutableStateOf<Track?>(null)
+        internal set
+    var pendingEditTags by mutableStateOf<Track?>(null)
         internal set
 
     fun onClick(
@@ -83,6 +87,28 @@ class TrackInteractionState {
         when (action) {
             TrackAction.ADD_TO_PLAYLIST -> pendingAddToPlaylist = track
             TrackAction.FIND_SIMILAR -> Unit
+            TrackAction.EDIT_TAGS -> pendingEditTags = track
+            TrackAction.SET_RINGTONE -> {
+                val context = AppContainer.get().appContext
+                when (ExternalActions.setRingtone(context, track)) {
+                    RingtoneResult.OK -> showToast(context, R.string.ringtone_set_success)
+                    RingtoneResult.NEEDS_WRITE_SETTINGS -> {
+                        showToast(context, R.string.ringtone_write_settings_prompt)
+                        ExternalActions.requestWriteSettings(context)
+                    }
+                    RingtoneResult.FAILED -> showToast(context, R.string.ringtone_set_failed)
+                }
+            }
+            TrackAction.SHARE -> {
+                if (!ExternalActions.share(AppContainer.get().appContext, track)) {
+                    showToast(AppContainer.get().appContext, R.string.action_unavailable)
+                }
+            }
+            TrackAction.OPEN_WITH -> {
+                if (!ExternalActions.openWith(AppContainer.get().appContext, track)) {
+                    showToast(AppContainer.get().appContext, R.string.action_unavailable)
+                }
+            }
             TrackAction.TOGGLE_FAVORITE -> {
                 AppContainer.appScope.launch {
                     AppContainer.get().favoriteRepository.toggle(track)
@@ -96,6 +122,10 @@ class TrackInteractionState {
     }
 }
 
+private fun showToast(context: android.content.Context, messageRes: Int) {
+    android.widget.Toast.makeText(context, context.getString(messageRes), android.widget.Toast.LENGTH_SHORT).show()
+}
+
 @Composable
 fun rememberTrackInteractionState(): TrackInteractionState = remember { TrackInteractionState() }
 
@@ -103,6 +133,9 @@ fun rememberTrackInteractionState(): TrackInteractionState = remember { TrackInt
 fun TrackInteractionState.Render() {
     pendingAddToPlaylist?.let { track ->
         AddToPlaylistDialog(track = track, onDismiss = { pendingAddToPlaylist = null })
+    }
+    pendingEditTags?.let { track ->
+        TagEditDialog(track = track, onDismiss = { pendingEditTags = null })
     }
 }
 
@@ -113,6 +146,10 @@ enum class TrackAction {
     ADD_TO_PLAYLIST,
     TOGGLE_FAVORITE,
     FIND_SIMILAR,
+    EDIT_TAGS,
+    SET_RINGTONE,
+    SHARE,
+    OPEN_WITH,
 }
 
 /** 长按曲目后的显式动作，覆盖默认点击策略。 */
@@ -127,7 +164,9 @@ fun performTrackAction(
         TrackAction.PLAY -> controller.send(PlayerCommand.Play(queue, index))
         TrackAction.PLAY_NEXT -> controller.send(PlayerCommand.Enqueue(track, EnqueuePosition.NEXT))
         TrackAction.ADD_TO_QUEUE -> controller.send(PlayerCommand.Enqueue(track, EnqueuePosition.END))
-        TrackAction.ADD_TO_PLAYLIST, TrackAction.TOGGLE_FAVORITE, TrackAction.FIND_SIMILAR -> Unit
+        TrackAction.ADD_TO_PLAYLIST, TrackAction.TOGGLE_FAVORITE, TrackAction.FIND_SIMILAR,
+        TrackAction.EDIT_TAGS, TrackAction.SET_RINGTONE, TrackAction.SHARE, TrackAction.OPEN_WITH,
+        -> Unit
     }
 }
 
@@ -175,6 +214,29 @@ fun TrackActionMenuItems(
                 onAction(action)
             },
         )
+    }
+    if (ExternalActions.supportsFileActions(track)) {
+        listOf(
+            TrackAction.EDIT_TAGS to stringResource(R.string.menu_edit_tags),
+            TrackAction.SET_RINGTONE to stringResource(R.string.menu_set_ringtone),
+            TrackAction.SHARE to stringResource(R.string.menu_share),
+            TrackAction.OPEN_WITH to stringResource(R.string.menu_open_with),
+        ).forEach { (action, label) ->
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = label,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onAction(action)
+                },
+            )
+        }
     }
     if (onFindSimilar != null) {
         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))

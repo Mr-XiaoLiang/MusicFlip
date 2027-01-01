@@ -13,6 +13,9 @@ data class PlayerState(
     val gaplessOffloadEnabled: Boolean = true,
     val offloadEnabled: Boolean = true,
     val bitPerfectEnabled: Boolean = true,
+    val playbackSpeed: Float = 1.0f,
+    val silenceSkipEnabled: Boolean = false,
+    val volumeNormalizationEnabled: Boolean = false,
     val sleepTimerEndAt: Long = 0L,
 ) {
     val currentTrack: Track?

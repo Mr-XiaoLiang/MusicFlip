@@ -40,6 +40,27 @@ fun PlayerController.gaplessEnabledState(): State<Boolean> {
 }
 
 @Composable
+fun PlayerController.playbackSpeedState(): State<Float> {
+    return remember(this) {
+        state.map { it.playbackSpeed }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = state.value.playbackSpeed)
+}
+
+@Composable
+fun PlayerController.silenceSkipEnabledState(): State<Boolean> {
+    return remember(this) {
+        state.map { it.silenceSkipEnabled }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = state.value.silenceSkipEnabled)
+}
+
+@Composable
+fun PlayerController.volumeNormalizationEnabledState(): State<Boolean> {
+    return remember(this) {
+        state.map { it.volumeNormalizationEnabled }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = state.value.volumeNormalizationEnabled)
+}
+
+@Composable
 fun PlayerController.currentTrackSampleRateState(): State<Int> {
     return remember(this) {
         state.map { it.currentTrack?.sampleRate ?: 0 }.distinctUntilChanged()

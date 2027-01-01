@@ -127,6 +127,9 @@ interface AudioOutput {
     /** 供 MediaSession 绑定的本地播放器；远端输出实现返回 null。 */
     val sessionPlayer: Player?
 
+    /** 本地播放器占用的音频会话 ID；0 表示尚未创建或远端输出。 */
+    val audioSessionId: Int get() = 0
+
     val mediaItemCount: Int
 
     fun applyQueue(
@@ -150,6 +153,15 @@ interface AudioOutput {
 
     /** 是否启用系统偏好混音属性；不支持的系统版本或设备上保持标准输出。 */
     fun setBitPerfectEnabled(enabled: Boolean) = Unit
+
+    /** 播放倍速缩放，取值 0.5f–3.0f；仅本地输出生效，网络投送由远端自行控制。 */
+    fun setPlaybackSpeed(speed: Float) = Unit
+
+    /** 跳过音频中部的静音区段，适用于听书与播客内容。 */
+    fun setSilenceSkippingEnabled(enabled: Boolean) = Unit
+
+    /** 按曲目的 Replay Gain 标签缩放播放音量；Bit-perfect 直通激活时不做处理。 */
+    fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
 
     /** 网络投送时静默本机输出，避免本机与远端同时出声。 */
     fun setLocalSilent(silent: Boolean) = Unit

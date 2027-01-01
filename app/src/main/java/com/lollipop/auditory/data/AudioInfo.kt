@@ -4,7 +4,7 @@ import android.content.ContentUris
 import android.provider.MediaStore
 import com.lollipop.auditory.ui.MonetColor
 
-class AudioInfo(
+data class AudioInfo(
     /**
      * 歌曲ID，用于唯一标识一首歌曲
      */

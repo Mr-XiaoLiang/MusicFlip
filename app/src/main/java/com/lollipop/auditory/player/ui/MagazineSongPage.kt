@@ -27,12 +27,16 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +71,11 @@ import com.lollipop.auditory.R
 import com.lollipop.auditory.data.CoverRepository
 import com.lollipop.auditory.di.AppContainer
 import com.lollipop.auditory.library.Track
+import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.player.state.PlayerController
 import com.lollipop.auditory.player.state.PlayerState
+import com.lollipop.auditory.player.state.PlaybackSpeed
+import com.lollipop.auditory.player.state.playbackSpeedState
 import com.lollipop.auditory.state.UIStateRepository
 import com.lollipop.auditory.ui.MonetColor
 import com.lollipop.auditory.ui.MonetColor.getOnColor
@@ -151,12 +158,56 @@ fun MagazineSongPage(
         @Composable
         fun TopMetaRow() {
             val isFavorite = rememberFavoriteState(track.id)
+            val speed by controller.playbackSpeedState()
+            var speedMenuOpen by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AudioFlagBadges(track = track, color = onColor, modifier = Modifier.weight(1f))
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(onClick = { speedMenuOpen = true })
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.player_speed_label, PlaybackSpeed.label(speed)),
+                            fontFamily = NotoVariableFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = onColor,
+                            maxLines = 1,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = speedMenuOpen,
+                        onDismissRequest = { speedMenuOpen = false },
+                    ) {
+                        PlaybackSpeed.options.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.player_speed_label,
+                                            PlaybackSpeed.label(option),
+                                        ),
+                                        fontSize = 15.sp,
+                                        fontWeight = if (speed == option) FontWeight.Bold else FontWeight.Normal,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                },
+                                onClick = {
+                                    speedMenuOpen = false
+                                    controller.send(PlayerCommand.SetPlaybackSpeed(option))
+                                },
+                            )
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)

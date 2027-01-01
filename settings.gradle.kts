@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "MusicFlip"
 include(":app")
+include(":wear")

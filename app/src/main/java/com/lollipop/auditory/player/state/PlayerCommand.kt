@@ -33,4 +33,10 @@ sealed interface PlayerCommand {
     data class SetBitPerfectEnabled(val enabled: Boolean) : PlayerCommand
     /** endAtMs 为 0 表示取消睡眠定时。 */
     data class SetSleepTimer(val endAtMs: Long) : PlayerCommand
+    /** 播放倍速，取值 0.5f–3.0f。 */
+    data class SetPlaybackSpeed(val speed: Float) : PlayerCommand
+    data class SetSilenceSkipEnabled(val enabled: Boolean) : PlayerCommand
+    data class SetVolumeNormalizationEnabled(val enabled: Boolean) : PlayerCommand
+    /** 曲目信息编辑后，从最新目录刷新当前队列中的标题、歌手与专辑。 */
+    data object RefreshQueueMetadata : PlayerCommand
 }

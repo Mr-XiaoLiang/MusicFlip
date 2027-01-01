@@ -13,6 +13,9 @@ junit = "4.13.2"
 room = "2.7.2"
 datastore = "1.1.7"
 ksp = "2.2.10-2.0.2"
+wear = "1.4.0"
+playServicesWearable = "20.0.1"
+kotlinxCoroutines = "1.10.2"
 
 [libraries]
 androidx-compose-material-icons-core = { module = "androidx.compose.material:material-icons-core", version.ref = "materialIconsCore" }
@@ -35,6 +38,11 @@ androidx-room-runtime = { group = "androidx.room", name = "room-runtime", versio
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+jaudiotagger-android = { group = "com.github.adonai", name = "jaudiotagger-android", version = "2.3.15" }
+androidx-wear = { group = "androidx.wear", name = "wear", version.ref = "wear" }
+play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "kotlinxCoroutines" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

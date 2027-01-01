@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.audiofx.AudioEffect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -11,14 +12,19 @@ import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.LibraryResult
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.lollipop.auditory.R
@@ -50,6 +56,7 @@ import com.lollipop.auditory.player.state.PlayerState
 import com.lollipop.auditory.player.state.QueueEditing
 import com.lollipop.auditory.player.state.QueueOrder
 import com.lollipop.auditory.state.LibraryBootstrap
+import com.lollipop.auditory.widget.NowPlayingWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,9 +65,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import java.util.concurrent.Executors
+import java.util.concurrent.Callable
 import kotlin.random.Random
 
-class AudioService : MediaSessionService() {
+class AudioService : MediaLibraryService() {
 
     companion object {
         const val ACTION_PLAY_MUSIC = "ACTION_PLAY_MUSIC"
@@ -75,11 +86,13 @@ class AudioService : MediaSessionService() {
     private val container get() = AppContainer.get()
     private val stateStore get() = container.playbackState
 
-    private var mediaSession: MediaSession? = null
+    private var mediaSession: MediaLibrarySession? = null
     private var output: AudioOutput? = null
     private var resourceCoordinator: ResourceCoordinator? = null
     private var castSession: DlnaCastSession? = null
+    private var wearBridge: WearBridge? = null
     private val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val libraryExecutor: java.util.concurrent.ExecutorService = Executors.newSingleThreadExecutor()
 
     private var queueMeta = PlayQueue("local/all", "")
     private var queueOrder: QueueOrder = QueueOrder.of(emptyList())
@@ -87,6 +100,10 @@ class AudioService : MediaSessionService() {
     private var gaplessOffloadEnabled: Boolean = true
     private var offloadEnabled: Boolean = true
     private var bitPerfectEnabled: Boolean = true
+    private var playbackSpeed: Float = 1.0f
+    private var silenceSkipEnabled: Boolean = false
+    private var volumeNormalizationEnabled: Boolean = false
+    private var effectSessionOpened: Boolean = false
     private var lastRecordedTrackId: String? = null
     private var sleepTimerJob: Job? = null
     private var sleepTimerEndAt: Long = 0L
@@ -146,8 +163,14 @@ class AudioService : MediaSessionService() {
             offloadEnabled = boot.offloadEnabled
             gaplessOffloadEnabled = boot.gaplessOffloadEnabled
             bitPerfectEnabled = boot.bitPerfectEnabled
+            playbackSpeed = boot.playbackSpeed
+            silenceSkipEnabled = boot.silenceSkipEnabled
+            volumeNormalizationEnabled = boot.volumeNormalizationEnabled
             output?.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
             output?.setBitPerfectEnabled(bitPerfectEnabled)
+            output?.setPlaybackSpeed(playbackSpeed)
+            output?.setSilenceSkippingEnabled(silenceSkipEnabled)
+            output?.setVolumeNormalizationEnabled(volumeNormalizationEnabled)
             val savedTimerEndAt = boot.sleepTimerEndAt
             if (savedTimerEndAt > System.currentTimeMillis()) {
                 scheduleSleepTimer(savedTimerEndAt)
@@ -180,6 +203,7 @@ class AudioService : MediaSessionService() {
                 .debounce(VOLUME_COMMAND_DEBOUNCE_MS)
                 .collect { percent -> castSession?.setVolume(percent) }
         }
+        createWearBridge()
         preloadScope.launch {
             stateStore.state.collect { state ->
                 val track = state.currentTrack
@@ -198,6 +222,8 @@ class AudioService : MediaSessionService() {
                     lastRecordedTrackId = track.id
                     recordPlayback(track)
                 }
+                wearBridge?.publishNowPlaying(state)
+                pushWidgetState(state)
                 savePlaybackState(state)
             }
         }
@@ -317,7 +343,10 @@ class AudioService : MediaSessionService() {
         val out = OutputRouter.create(applicationContext, OutputRouteKind.STANDARD, coordinator)
         out.addListener(object : AudioOutputListener {
             override fun onStateChanged(state: AudioOutputState) {
-                postToMain { publishState() }
+                postToMain {
+                    publishState()
+                    updateEffectSession(state.isPlaying)
+                }
             }
 
             override fun onProgressChanged(positionMs: Long) {
@@ -327,10 +356,46 @@ class AudioService : MediaSessionService() {
         out.sessionPlayer?.addListener(playbackRecordListener)
         out.sessionPlayer?.addListener(castSyncListener)
         output = out
-        mediaSession = MediaSession.Builder(this, out.sessionPlayer ?: error("Standard output must expose a local player"))
-            .setCallback(SessionCallback())
+        mediaSession = MediaLibrarySession.Builder(this, out.sessionPlayer ?: error("Standard output must expose a local player"), SessionCallback())
             .build()
         out.setOffloadPreferences(offloadEnabled, gaplessOffloadEnabled)
+    }
+
+    private var lastWidgetSignature: String? = null
+
+    private fun pushWidgetState(state: PlayerState) {
+        val track = state.currentTrack ?: return
+        val signature = "${track.id}|${state.isPlaying}"
+        if (signature == lastWidgetSignature) return
+        lastWidgetSignature = signature
+        NowPlayingWidgetProvider.pushState(
+            applicationContext,
+            track.displayName,
+            track.artist,
+            state.isPlaying,
+        )
+    }
+
+    private fun createWearBridge() {
+        val bridge = WearBridge(applicationContext)
+        bridge.onCommand = { command -> postToMain { handleWearCommand(command) } }
+        runCatching { bridge.start() }
+        wearBridge = bridge
+    }
+
+    private fun handleWearCommand(command: String) {
+        val out = output ?: return
+        when (command) {
+            WearBridge.CMD_TOGGLE -> {
+                if (out.state.isPlaying) {
+                    out.setPlayWhenReady(false)
+                } else {
+                    out.setPlayWhenReady(true)
+                }
+            }
+            WearBridge.CMD_NEXT -> out.seekToNext()
+            WearBridge.CMD_PREVIOUS -> out.seekToPrevious()
+        }
     }
 
     private fun postToMain(block: () -> Unit) {
@@ -339,6 +404,30 @@ class AudioService : MediaSessionService() {
         } else {
             mainHandler.post(block)
         }
+    }
+
+    /**
+     * 播放状态变化时向系统音效（均衡器）广播音频会话的占用与释放；
+     * 网络投送期间本机输出静默，不占用音效会话。
+     */
+    private fun updateEffectSession(playing: Boolean) {
+        val out = output ?: return
+        val shouldOpen = playing && out.status.value.route != OutputRouteKind.NETWORK
+        if (shouldOpen == effectSessionOpened) return
+        val sessionId = out.audioSessionId
+        if (sessionId <= 0) return
+        effectSessionOpened = shouldOpen
+        val intent = Intent(
+            if (shouldOpen) {
+                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION
+            } else {
+                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION
+            }
+        ).apply {
+            putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+            putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+        }
+        sendBroadcast(intent)
     }
 
     @OptIn(UnstableApi::class)
@@ -397,11 +486,11 @@ class AudioService : MediaSessionService() {
         return START_STICKY
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         return mediaSession
     }
 
-    private inner class SessionCallback : MediaSession.Callback {
+    private inner class SessionCallback : MediaLibrarySession.Callback {
 
         override fun onConnect(
             session: MediaSession,
@@ -425,6 +514,130 @@ class AudioService : MediaSessionService() {
             handleCustomCommand(command, args)
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: MediaLibraryService.LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            return Futures.immediateFuture(
+                LibraryResult.ofItem(
+                    browseItem(BrowseNode(BrowseTree.ROOT_ID, BrowseTree.ROOT_ID, browsable = true)),
+                    params,
+                ),
+            )
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: MediaLibraryService.LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            return Futures.submit(
+                Callable {
+                    LibraryResult.ofItemList(
+                        ImmutableList.copyOf(
+                            browseChildren(parentId, page, pageSize).map(::browseItem),
+                        ),
+                        params,
+                    )
+                },
+                libraryExecutor,
+            )
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            return Futures.submit(
+                Callable {
+                    val node = browseSnapshot { BrowseTree.item(mediaId, it.first, it.second) }
+                    if (node == null) {
+                        LibraryResult.ofError<MediaItem>(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                    } else {
+                        LibraryResult.ofItem(browseItem(node), null)
+                    }
+                },
+                libraryExecutor,
+            )
+        }
+
+        override fun onAddMediaItems(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            items: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val resolved = items.mapNotNull { item ->
+                catalogTrack(item.mediaId)?.let { AudioServiceHelper.toMediaItem(it) }
+            }
+            return if (resolved.size == items.size) {
+                Futures.immediateFuture(resolved.toMutableList())
+            } else {
+                Futures.immediateFailedFuture(
+                    IllegalStateException("Some items cannot be resolved"),
+                )
+            }
+        }
+    }
+
+    /** 浏览树单条数据的快照读取，避免在浏览线程上长期持有集合。 */
+    private fun <T> browseSnapshot(transform: (Pair<List<Track>, List<BrowsePlaylist>>) -> T): T {
+        val tracks = stateStore.catalog.value.values.toList()
+        val playlists = runBlocking(Dispatchers.IO) {
+            runCatching {
+                container.playlistRepository.observeAll().first().map { playlist ->
+                    BrowsePlaylist(playlist.id, playlist.name, playlist.tracks)
+                }
+            }.getOrDefault(emptyList())
+        }
+        return transform(tracks to playlists)
+    }
+
+    private fun browseChildren(parentId: String, page: Int, pageSize: Int): List<BrowseNode> {
+        return browseSnapshot { (tracks, playlists) ->
+            BrowseTree.children(parentId, tracks, playlists, page, pageSize)
+        }
+    }
+
+    private fun catalogTrack(trackId: String): Track? {
+        return stateStore.catalog.value[trackId]
+            ?: queueOrder.active.firstOrNull { it.id == trackId }
+    }
+
+    private fun browseItem(node: BrowseNode): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(browseTitle(node))
+            .setIsBrowsable(node.browsable)
+            .setIsPlayable(!node.browsable)
+            .setMediaType(
+                if (node.browsable) {
+                    MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
+                } else {
+                    MediaMetadata.MEDIA_TYPE_MUSIC
+                },
+            )
+        node.track?.let { track ->
+            metadata.setArtist(track.artist)
+            metadata.setAlbumTitle(track.album)
+        }
+        return MediaItem.Builder()
+            .setMediaId(node.mediaId)
+            .setMediaMetadata(metadata.build())
+            .build()
+    }
+
+    private fun browseTitle(node: BrowseNode): String = when (node.mediaId) {
+        BrowseTree.SONGS_ID -> getString(R.string.section_songs)
+        BrowseTree.ALBUMS_ID -> getString(R.string.section_albums)
+        BrowseTree.ARTISTS_ID -> getString(R.string.section_artists)
+        BrowseTree.PLAYLISTS_ID -> getString(R.string.section_playlists)
+        BrowseTree.RECENT_ID -> getString(R.string.section_recent)
+        else -> node.title
     }
 
     private fun handleCustomCommand(command: SessionCommand, args: Bundle) {
@@ -506,6 +719,34 @@ class AudioService : MediaSessionService() {
             PlayerCommands.SET_SLEEP_TIMER.customAction -> {
                 scheduleSleepTimer(args.getLong(PlayerCommands.ARG_END_AT, 0L))
             }
+
+            PlayerCommands.SET_PLAYBACK_SPEED.customAction -> {
+                val speed = args.getFloat(PlayerCommands.ARG_SPEED, 1.0f).coerceIn(0.5f, 3.0f)
+                playbackSpeed = speed
+                out.setPlaybackSpeed(speed)
+                publishState()
+            }
+
+            PlayerCommands.SET_SILENCE_SKIP.customAction -> {
+                silenceSkipEnabled = args.getBoolean(PlayerCommands.ARG_ENABLED, false)
+                out.setSilenceSkippingEnabled(silenceSkipEnabled)
+                publishState()
+            }
+
+            PlayerCommands.SET_VOLUME_NORMALIZATION.customAction -> {
+                volumeNormalizationEnabled = args.getBoolean(PlayerCommands.ARG_ENABLED, false)
+                out.setVolumeNormalizationEnabled(volumeNormalizationEnabled)
+                publishState()
+            }
+
+            PlayerCommands.REFRESH_QUEUE_METADATA.customAction -> {
+                val catalog = stateStore.catalog.value
+                queueOrder = queueOrder.copy(
+                    original = queueOrder.original.map { catalog[it.id] ?: it },
+                )
+                queueMeta = queueMeta.copy(tracks = queueOrder.active)
+                publishState()
+            }
         }
     }
 
@@ -580,6 +821,9 @@ class AudioService : MediaSessionService() {
                 gaplessOffloadEnabled = gaplessOffloadEnabled,
                 offloadEnabled = offloadEnabled,
                 bitPerfectEnabled = bitPerfectEnabled,
+                playbackSpeed = playbackSpeed,
+                silenceSkipEnabled = silenceSkipEnabled,
+                volumeNormalizationEnabled = volumeNormalizationEnabled,
                 sleepTimerEndAt = sleepTimerEndAt,
             )
         )
@@ -694,6 +938,20 @@ class AudioService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        wearBridge?.stop()
+        wearBridge = null
+        if (effectSessionOpened) {
+            effectSessionOpened = false
+            val sessionId = output?.audioSessionId ?: 0
+            if (sessionId > 0) {
+                sendBroadcast(
+                    Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION).apply {
+                        putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+                        putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                    },
+                )
+            }
+        }
         castSession?.stop()
         castSession = null
         output?.sessionPlayer?.removeListener(castSyncListener)
@@ -708,6 +966,7 @@ class AudioService : MediaSessionService() {
         output = null
         sleepTimerJob?.cancel()
         preloadScope.cancel()
+        runCatching { libraryExecutor.shutdown() }
         super.onDestroy()
     }
 

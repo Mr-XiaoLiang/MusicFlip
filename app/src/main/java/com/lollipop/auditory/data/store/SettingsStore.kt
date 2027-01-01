@@ -6,10 +6,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lollipop.auditory.data.LyricsOffset
 import com.lollipop.auditory.data.SortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -49,6 +51,9 @@ data class BootPreferences(
     val offloadEnabled: Boolean,
     val gaplessOffloadEnabled: Boolean,
     val bitPerfectEnabled: Boolean,
+    val playbackSpeed: Float,
+    val silenceSkipEnabled: Boolean,
+    val volumeNormalizationEnabled: Boolean,
     val sleepTimerEndAt: Long,
     val playback: PlaybackSnapshot?,
 )
@@ -86,6 +91,18 @@ class SettingsStore(context: Context) {
     val filterShortAudio: Flow<Boolean> = flow(Keys.FILTER_SHORT_AUDIO, Defaults.FILTER_SHORT_AUDIO)
 
     val sleepTimerEndAt: Flow<Long> = flow(Keys.SLEEP_TIMER_END_AT, Defaults.SLEEP_TIMER_END_AT)
+
+    /** 播放倍速，0.5f–3.0f。 */
+    val playbackSpeed: Flow<Float> = flow(Keys.PLAYBACK_SPEED, Defaults.PLAYBACK_SPEED)
+
+    /** 是否跳过音频中部的静音区段。 */
+    val silenceSkipEnabled: Flow<Boolean> = flow(Keys.SILENCE_SKIP_ENABLED, Defaults.SILENCE_SKIP_ENABLED)
+
+    /** 是否按 Replay Gain 标签缩放播放音量。 */
+    val volumeNormalizationEnabled: Flow<Boolean> = flow(
+        Keys.VOLUME_NORMALIZATION_ENABLED,
+        Defaults.VOLUME_NORMALIZATION_ENABLED,
+    )
 
     val homeHiddenSections: Flow<Set<HomeSectionId>> = flow(
         Keys.HOME_HIDDEN_SECTIONS,
@@ -145,6 +162,18 @@ class SettingsStore(context: Context) {
         put(Keys.SLEEP_TIMER_END_AT, endAt)
     }
 
+    suspend fun setPlaybackSpeed(speed: Float) {
+        put(Keys.PLAYBACK_SPEED, speed)
+    }
+
+    suspend fun setSilenceSkipEnabled(enabled: Boolean) {
+        put(Keys.SILENCE_SKIP_ENABLED, enabled)
+    }
+
+    suspend fun setVolumeNormalizationEnabled(enabled: Boolean) {
+        put(Keys.VOLUME_NORMALIZATION_ENABLED, enabled)
+    }
+
     suspend fun setHomeSectionVisible(section: HomeSectionId, visible: Boolean) {
         dataStore.edit { preferences ->
             val current = HomeSectionVisibility.decode(
@@ -182,6 +211,19 @@ class SettingsStore(context: Context) {
 
     suspend fun setLyricsTreeUri(uri: String) {
         put(Keys.LYRICS_TREE_URI, uri)
+    }
+
+    /** 读取曲目的歌词偏移（毫秒），正值表示歌词延后显示。 */
+    suspend fun lyricsOffset(trackId: String): Long {
+        if (trackId.isBlank()) return 0L
+        val prefs = preferences.first()
+        return prefs[longPreferencesKey("lyrics_offset_$trackId")] ?: 0L
+    }
+
+    /** 写入曲目的歌词偏移（毫秒），越界值收敛至 ±5 秒。 */
+    suspend fun setLyricsOffset(trackId: String, offsetMs: Long) {
+        if (trackId.isBlank()) return
+        put(longPreferencesKey("lyrics_offset_$trackId"), LyricsOffset.clamp(offsetMs))
     }
 
     /** 清空队列后同步清除恢复快照，避免重启后恢复已被清空的队列。 */
@@ -275,6 +317,11 @@ class SettingsStore(context: Context) {
             offloadEnabled = prefs[Keys.OFFLOAD_ENABLED] ?: Defaults.OFFLOAD_ENABLED,
             gaplessOffloadEnabled = prefs[Keys.GAPLESS_OFFLOAD_ENABLED] ?: Defaults.GAPLESS_OFFLOAD_ENABLED,
             bitPerfectEnabled = prefs[Keys.BIT_PERFECT_ENABLED] ?: Defaults.BIT_PERFECT_ENABLED,
+            playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: Defaults.PLAYBACK_SPEED)
+                .coerceIn(0.5f, 3.0f),
+            silenceSkipEnabled = prefs[Keys.SILENCE_SKIP_ENABLED] ?: Defaults.SILENCE_SKIP_ENABLED,
+            volumeNormalizationEnabled = prefs[Keys.VOLUME_NORMALIZATION_ENABLED]
+                ?: Defaults.VOLUME_NORMALIZATION_ENABLED,
             sleepTimerEndAt = prefs[Keys.SLEEP_TIMER_END_AT] ?: Defaults.SLEEP_TIMER_END_AT,
             playback = playback,
         )
@@ -305,6 +352,9 @@ class SettingsStore(context: Context) {
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         val SLEEP_TIMER_END_AT = longPreferencesKey("sleep_timer_end_at")
+        val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
+        val SILENCE_SKIP_ENABLED = booleanPreferencesKey("silence_skip_enabled")
+        val VOLUME_NORMALIZATION_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
         val HOME_HIDDEN_SECTIONS = stringPreferencesKey("home_hidden_sections")
         val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
     }
@@ -331,6 +381,9 @@ class SettingsStore(context: Context) {
         const val LAST_TRACK_ID = ""
         const val LAST_POSITION_MS = 0L
         const val SLEEP_TIMER_END_AT = 0L
+        const val PLAYBACK_SPEED = 1.0f
+        const val SILENCE_SKIP_ENABLED = false
+        const val VOLUME_NORMALIZATION_ENABLED = false
         const val HOME_HIDDEN_SECTIONS = ""
         const val HOME_SECTION_ORDER = ""
     }

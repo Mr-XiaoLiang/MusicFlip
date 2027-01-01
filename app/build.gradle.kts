@@ -107,6 +107,8 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.extractor)
     implementation(libs.androidx.media3.session)
+    implementation(libs.play.services.wearable)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.palette.ktx)
     implementation(libs.material)
 
@@ -121,6 +123,7 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.jaudiotagger.android)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)

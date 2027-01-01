@@ -10,6 +10,7 @@ import com.lollipop.auditory.data.db.RoomPlayHistoryRepository
 import com.lollipop.auditory.data.db.RoomPlaylistRepository
 import com.lollipop.auditory.data.store.AppLocaleStore
 import com.lollipop.auditory.data.store.SettingsStore
+import com.lollipop.auditory.data.store.TagOverrideStore
 import com.lollipop.auditory.library.FavoriteRepository
 import com.lollipop.auditory.library.PlayCounterRepository
 import com.lollipop.auditory.library.PlayHistoryRepository
@@ -42,12 +43,15 @@ object AppContainer {
                 .addMigrations(*MusicDatabase.MIGRATIONS)
                 .build()
             val settings = SettingsStore(appContext)
+            val tagOverrides = TagOverrideStore(appContext)
             val playbackState = PlaybackStateStore()
             val catalog = PlaybackCatalog(appContext, playbackState)
             val castStore = CastStore()
             val container = Container(
+                appContext = appContext,
                 database = database,
                 settings = settings,
+                tagOverrides = tagOverrides,
                 locale = AppLocaleStore(settings),
                 playlistRepository = RoomPlaylistRepository(database),
                 playHistoryRepository = RoomPlayHistoryRepository(database),
@@ -70,8 +74,10 @@ object AppContainer {
     fun get(): Container = instance ?: error("AppContainer has not been initialized")
 
     data class Container(
+        val appContext: Context,
         val database: MusicDatabase,
         val settings: SettingsStore,
+        val tagOverrides: TagOverrideStore,
         val locale: AppLocaleStore,
         val playlistRepository: PlaylistRepository,
         val playHistoryRepository: PlayHistoryRepository,

@@ -2,6 +2,9 @@ package com.lollipop.auditory.page.detail
 
 import com.lollipop.auditory.player.state.gaplessEnabledState
 import com.lollipop.auditory.player.state.offloadEnabledState
+import com.lollipop.auditory.player.state.playbackSpeedState
+import com.lollipop.auditory.player.state.silenceSkipEnabledState
+import com.lollipop.auditory.player.state.volumeNormalizationEnabledState
 import com.lollipop.auditory.player.state.currentTrackSampleRateState
 import com.lollipop.auditory.player.state.currentTrackIdState
 import android.content.Intent
@@ -9,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,9 +63,14 @@ import com.lollipop.auditory.output.OutputErrorCode
 import com.lollipop.auditory.output.OutputRouteKind
 import com.lollipop.auditory.output.OutputStatus
 import com.lollipop.auditory.player.state.LocalPlayerController
+import com.lollipop.auditory.player.state.PlaybackSpeed
 import com.lollipop.auditory.player.state.PlayerCommand
 import com.lollipop.auditory.router.AppRoute
 import com.lollipop.auditory.state.AudioRepository
+import com.lollipop.auditory.state.BackupCoordinator
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.lollipop.auditory.ui.MagazineMasthead
 import com.lollipop.auditory.ui.MetroSongTile
 import com.lollipop.auditory.ui.NotoVariableFontFamily
@@ -124,6 +134,9 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
     val currentTrackSampleRate by controller.currentTrackSampleRateState()
     val offloadEnabled by controller.offloadEnabledState()
     val gaplessOffloadEnabled by controller.gaplessEnabledState()
+    val playbackSpeed by controller.playbackSpeedState()
+    val silenceSkipEnabled by controller.silenceSkipEnabledState()
+    val volumeNormalizationEnabled by controller.volumeNormalizationEnabledState()
     val outputInfo by LocalAudioOutputMonitor.current.info.collectAsStateWithLifecycle()
     val settings = AppContainer.get().settings
     val localeStore = AppContainer.get().locale
@@ -141,6 +154,42 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
     val outputStatus by AppContainer.get().playbackState.outputStatus
         .collectAsStateWithLifecycle(OutputStatus())
     val context = LocalContext.current
+    fun showToast(message: String) {
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    val backupCoordinator = remember { BackupCoordinator(context.applicationContext) }
+    val backupExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        AppContainer.appScope.launch {
+            val result = backupCoordinator.exportTo(uri)
+            showToast(
+                context.getString(
+                    if (result.isSuccess) R.string.backup_export_done else R.string.backup_export_failed,
+                ),
+            )
+        }
+    }
+    val backupImporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        AppContainer.appScope.launch {
+            val result = backupCoordinator.importFrom(uri)
+            result.onSuccess { summary ->
+                showToast(context.getString(R.string.backup_import_done,
+                    summary.playlistsCreated,
+                    summary.playlistTracksAdded,
+                    summary.favoritesAdded,
+                    summary.historyImported,
+                    summary.countersMerged,
+                ))
+            }.onFailure {
+                showToast(context.getString(R.string.backup_import_failed))
+            }
+        }
+    }
     val lyricsFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -249,11 +298,78 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                         }
                     }
                 }
+                PreferencesDivider()
+                PreferencesSwitch(
+                    name = stringResource(R.string.settings_silence_skip_title),
+                    summary = stringResource(R.string.settings_silence_skip_summary),
+                    isChecked = silenceSkipEnabled,
+                    onCheckedChange = { enabled ->
+                        controller.send(PlayerCommand.SetSilenceSkipEnabled(enabled))
+                        AppContainer.appScope.launch { settings.setSilenceSkipEnabled(enabled) }
+                    },
+                )
+            }
+
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_playback_speed_title),
+                        fontFamily = NotoVariableFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_playback_speed_summary),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
+                    ) {
+                        PlaybackSpeed.options.forEach { option ->
+                            val selected = playbackSpeed == option
+                            Row(
+                                modifier = Modifier
+                                    .clickable {
+                                        controller.send(PlayerCommand.SetPlaybackSpeed(option))
+                                        AppContainer.appScope.launch { settings.setPlaybackSpeed(option) }
+                                    }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (selected) "■" else "□",
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.player_speed_label, PlaybackSpeed.label(option)),
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             item {
                 SettingsSectionHeader(stringResource(R.string.settings_section_output))
             }
+
             item {
                 val trackRate = currentTrackSampleRate
                 val deviceStatus = when {
@@ -325,6 +441,16 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                     },
                 )
                 PreferencesDivider()
+                PreferencesSwitch(
+                    name = stringResource(R.string.settings_volume_norm_title),
+                    summary = stringResource(R.string.settings_volume_norm_summary),
+                    isChecked = volumeNormalizationEnabled,
+                    onCheckedChange = { enabled ->
+                        controller.send(PlayerCommand.SetVolumeNormalizationEnabled(enabled))
+                        AppContainer.appScope.launch { settings.setVolumeNormalizationEnabled(enabled) }
+                    },
+                )
+                PreferencesDivider()
                 PreferencesIntent(
                     name = stringResource(R.string.settings_cast_title),
                     summary = stringResource(R.string.settings_cast_summary),
@@ -383,6 +509,27 @@ fun SettingsDetail(innerPadding: PaddingValues, navController: NavController) {
                         },
                     )
                 }
+            }
+
+            item {
+                SettingsSectionHeader(stringResource(R.string.settings_section_data))
+            }
+            PreferencesGroupLazy {
+                PreferencesIntent(
+                    name = stringResource(R.string.settings_backup_export_title),
+                    summary = stringResource(R.string.settings_backup_export_summary),
+                    onClick = {
+                        val fileName = "musicflip-backup-" +
+                            SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) + ".json"
+                        backupExporter.launch(fileName)
+                    },
+                )
+                PreferencesDivider()
+                PreferencesIntent(
+                    name = stringResource(R.string.settings_backup_import_title),
+                    summary = stringResource(R.string.settings_backup_import_summary),
+                    onClick = { backupImporter.launch(arrayOf("application/json", "text/plain")) },
+                )
             }
 
             item {

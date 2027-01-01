@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lollipop.auditory.di.AppContainer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.RectangleShape
@@ -29,12 +33,16 @@ fun PaperPage(
             elevation.animateTo(0f, tween(durationMillis = 320))
         }
     }
+    val tagRevision by AppContainer.get().tagOverrides.revision.collectAsStateWithLifecycle()
     Box(
         modifier = Modifier
             .fillMaxSize()
             .shadow(elevation.value.dp, RectangleShape, clip = false)
             .background(MaterialTheme.colorScheme.background),
     ) {
-        content()
+        // 曲目信息编辑后作废当前页面的所有曲目组合，重新订阅仓库并展示新信息
+        key(tagRevision) {
+            content()
+        }
     }
 }

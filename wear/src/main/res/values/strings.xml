@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_app_name">MusicFlip</string>
+    <string name="wear_playback_title">正在播放</string>
+    <string name="wear_no_playing">暂无播放内容</string>
+    <string name="wear_action_prev">上一首</string>
+    <string name="wear_action_toggle">播放/暂停</string>
+    <string name="wear_action_next">下一首</string>
+    <string name="wear_state_playing">播放中</string>
+    <string name="wear_state_paused">已暂停</string>
+    <string name="wear_connect_failed">未能连接手机端</string>
+</resources>

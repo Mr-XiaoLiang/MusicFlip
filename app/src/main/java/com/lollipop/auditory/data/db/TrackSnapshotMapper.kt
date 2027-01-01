@@ -159,7 +159,7 @@ object TrackSnapshotMapper {
             }
             else -> return null
         }
-        return Track(
+        val track = Track(
             id = id,
             title = title,
             artist = artist,
@@ -172,6 +172,9 @@ object TrackSnapshotMapper {
             artworkKey = artworkKey,
             playback = playback,
         )
+        return runCatching {
+            com.lollipop.auditory.di.AppContainer.get().tagOverrides.apply(track)
+        }.getOrDefault(track)
     }
 
     private data class SnapshotFields(

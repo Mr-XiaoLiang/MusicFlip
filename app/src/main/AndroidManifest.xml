@@ -27,7 +27,8 @@
         android:name=".LApplication"
         android:appCategory="audio"
         android:theme="@style/Theme.MediaFlow"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="true"
+        android:enableOnBackInvokedCallback="true">
 
         <!--   小米 Mix Flip 的外屏显示属性支持     -->
         <property

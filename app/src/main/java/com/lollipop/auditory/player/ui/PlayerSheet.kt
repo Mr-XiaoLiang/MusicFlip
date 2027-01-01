@@ -1,6 +1,7 @@
 package com.lollipop.auditory.player.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.ExperimentalActivityApi
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -99,6 +100,7 @@ import com.lollipop.auditory.state.UIStateRepository
 import com.lollipop.auditory.ui.AddToPlaylistDialog
 import com.lollipop.auditory.ui.LocalTrackTheme
 import com.lollipop.auditory.ui.NotoVariableFontFamily
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -111,6 +113,7 @@ enum class PlayerSheetAnchor {
     QueueOpen,
 }
 
+@OptIn(ExperimentalActivityApi::class)
 @Composable
 fun PlayerSheet(
     content: @Composable (PaddingValues) -> Unit,
@@ -189,9 +192,24 @@ fun PlayerSheet(
             )
         )
 
-        // 在内容组合之后注册，确保播放面板展开时优先于内容页返回栈处理系统返回
-        BackHandler(enabled = sheetState.currentValue != PlayerSheetAnchor.Collapsed) {
-            scope.launch { sheetState.animateTo(PlayerSheetAnchor.Collapsed, tween()) }
+        // 在内容组合之后注册，确保播放面板展开时优先于内容页返回栈处理系统返回；
+        // 返回手势进度直接驱动面板位移，手势取消时退回起始锚点
+        PredictiveBackHandler(enabled = sheetState.settledValue != PlayerSheetAnchor.Collapsed) {
+            progress ->
+            val startAnchor = sheetState.settledValue
+            val startOffset = sheetState.requireOffset()
+            try {
+                sheetState.anchoredDrag {
+                    val collapsedOffset = anchors.positionOf(PlayerSheetAnchor.Collapsed)
+                    progress.collect { backEvent ->
+                        dragTo(startOffset + (collapsedOffset - startOffset) * backEvent.progress)
+                    }
+                }
+                scope.launch { sheetState.animateTo(PlayerSheetAnchor.Collapsed, tween()) }
+            } catch (e: CancellationException) {
+                scope.launch { sheetState.animateTo(startAnchor, tween()) }
+                throw e
+            }
         }
 
         val sheetOffset = { sheetState.requireOffset() }

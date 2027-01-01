@@ -7,7 +7,7 @@ plugins {
 val versionMajor = 1
 val versionMinor = 0
 val versionPatch = 0
-val versionBeta = 0
+val versionBeta = 1
 val versionCodeNumber = versionMajor * 10000 + versionMinor * 100 + versionPatch
 
 
